@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612041540';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041540';
-import { h } from './util.js?v=202612041540';
-import { audio } from './audio.js?v=202612041540';
-import { Avatar, previewRenderer } from './avatars.js?v=202612041540';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041540';
-import { createDiario } from './diario.js?v=202612041540';
-import { createPowers } from './powers.js?v=202612041540';
-import { createAttivita } from './attivita.js?v=202612041540';
-import { createLuoghi } from './luoghi.js?v=202612041540';
-import { RUNE_CACCIA } from './rune.js?v=202612041540';
-import { testo } from './testi.js?v=202612041540';
-import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041540';
-import { createNet } from './net.js?v=202612041540';
-import { createUI } from './ui.js?v=202612041540';
+import { createFX } from './fx.js?v=202612041824';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041824';
+import { h } from './util.js?v=202612041824';
+import { audio } from './audio.js?v=202612041824';
+import { Avatar, previewRenderer } from './avatars.js?v=202612041824';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041824';
+import { createDiario } from './diario.js?v=202612041824';
+import { createPowers } from './powers.js?v=202612041824';
+import { createAttivita } from './attivita.js?v=202612041824';
+import { createLuoghi } from './luoghi.js?v=202612041824';
+import { RUNE_CACCIA } from './rune.js?v=202612041824';
+import { testo } from './testi.js?v=202612041824';
+import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041824';
+import { createNet } from './net.js?v=202612041824';
+import { createUI } from './ui.js?v=202612041824';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -302,6 +302,7 @@ const fogCol = new THREE.Color();
 function onZoneChange(z, prev) {
   const tag = $('areaTag'); tag.textContent = ZONES[z].nome.toUpperCase(); tag.classList.add('show'); clearTimeout(areaT); areaT = setTimeout(() => tag.classList.remove('show'), 2600);
   if (z === 'lago' && !secrets.data.luoghi.lago) ui.toast('La fessura si apre su un lago immobile. Quattro luci brillano sull’isolotto.');
+  if (z === 'spiaggia') attivita.primaMarea();
   if (z === 'ponte' && prev === 'spiaggia') ui.toast('Il ponte di luce non è solido come pietra, eppure regge. Guarda sotto i tuoi passi.');
   net.updateMe({ zona: z });
   secrets.setDove(ZONES[z].nome); secrets.luogo(z);
@@ -383,7 +384,7 @@ function teleportNear(o) {
 }
 const LUOGHI = ['marechiaro', 'grotta', 'lago', 'spiaggia', 'giardini', 'arena', 'belvedere'];
 function listPanel() {
-  const items = world.objects.filter(o => !o.hidden || (o.secret && secrets.has(o.secret)));
+  const items = world.objects.filter(o => (!o.enabled || o.enabled()) && (!o.hidden || (o.secret && secrets.has(o.secret))));
   const group = (z) => { const arr = items.filter(o => zoneOf(o.pos.x, o.pos.z) === z); return arr.length ? [h('h3', { style: 'margin-top:14px' }, ZONES[z].nome), h('ul', { class: 'list' }, ...arr.map(o => h('li', {}, h('button', { type: 'button', onclick: () => { ui.closePanel(); teleportNear(o); use(o); } }, h('b', {}, o.name), o.desc))))] : []; };
   ui.openPanel([h('h2', {}, 'Elenco dei luoghi'),
     h('p', { class: 'muted' }, 'Una versione senza 3D: scegli un oggetto e lo apro per te (e ti porto lì davanti).'),

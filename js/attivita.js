@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612041540';
-import { tideState, zoneOf } from './world.js?v=202612041540';
-import { RUNE_CACCIA } from './rune.js?v=202612041540';
-import { drawRune } from './secrets.js?v=202612041540';
-import { testo } from './testi.js?v=202612041540';
-import { AVATARS } from './config.js?v=202612041540';
+import { h } from './util.js?v=202612041824';
+import { tideState, zoneOf } from './world.js?v=202612041824';
+import { RUNE_CACCIA } from './rune.js?v=202612041824';
+import { drawRune } from './secrets.js?v=202612041824';
+import { testo } from './testi.js?v=202612041824';
+import { AVATARS } from './config.js?v=202612041824';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -189,6 +189,52 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
       path, hint, choices, finish], { label: 'La rotta per la grotta' });
   }
 
+  // Percorsi laterali dei Giardini. Le scoperte appartengono al taccuino di chi gioca.
+  const gardenX = GXL + 18, sogliaX = GXL + 8.8;
+  if (diario.hasTut?.('passaggio-giardini')) world.revealGardenCrossing();
+  add({ id: 'posatoio-giardini', name: 'Il posatoio di cristallo', pos: [gardenX, 0.6, -3.2], radius: 2, markerY: 1.5, desc: 'Ombre di uccelli passano sul cristallo.',
+    open: () => [h('h2', {}, 'Il posatoio di cristallo'),
+      h('p', {}, me().av === 'luca' ? 'Gli uccelli hanno smesso di volare lontano. Usa il dono di Luca per chiamarli sulla terrazza.'
+        : 'Sopra la terrazza volano uccelli con lunghe code colorate. Con Luca puoi chiamarli più vicino.')] });
+  powers.spot({ id: 'terrazza-uccelli', x: gardenX, z: -3.2, r: 2.7, who: ['luca'],
+    act(g, local) {
+      if (!local) return false;
+      const p = me();
+      world.callGardenBirds(p.x, p.z);
+      diario.creatura('coda-lunga');
+      hooks.discover('aquiloni', { x: p.x, y: 1.6, z: p.z });
+      hooks.toast('Gli uccelli si abbassano. Le code colorate passano all’altezza delle tue spalle.');
+      return true;
+    },
+  });
+  const veinTex = canvasTex(128, 128, g => {
+    g.clearRect(0, 0, 128, 128);
+    drawRune(g, 'roccia', 21, 21, 86, '#fff0bd', 7);
+  });
+  const carving = sign(1, 1, veinTex, gardenX + 0.6, 0.04, 8, 0, gL);
+  carving.rotation.x = -Math.PI / 2;
+  add({ id: 'soglia-giardini', name: 'La soglia senza ponte', pos: [sogliaX, 0.5, 8], radius: 1.6, markerY: 1.2, desc: 'Venature chiare corrono fino al bordo.',
+    open: () => [h('h2', {}, 'La soglia senza ponte'),
+      h('p', {}, diario.hasTut('passaggio-giardini') ? 'La luce ha fatto emergere le lastre. Puoi attraversare in qualunque momento.'
+        : 'Le venature del cristallo arrivano fino al bordo. Se scegli Sophia, prova a farle risplendere con il suo dono.')] });
+  powers.spot({ id: 'passaggio-giardini', x: sogliaX, z: 8, r: 2.7, who: ['sophia'], act(g, local) {
+    if (!local || !diario.tut('passaggio-giardini')) return false;
+    world.revealGardenCrossing(); audio.light?.();
+    hooks.toast('Sul vuoto si accendono lastre di cristallo. Puoi raggiungere l’altra terrazza.');
+    return true;
+  } });
+  add({ id: 'incisione-giardini', name: 'Il segno tra le venature', pos: [gardenX, 0.45, 8], radius: 2, markerY: 1.2, desc: 'Un segno inciso sotto i tuoi piedi.',
+    enabled: () => diario.hasTut('passaggio-giardini'),
+    open: () => [h('h2', {}, 'Il segno tra le venature'),
+      h('p', {}, me().av === 'giulia' ? 'La linea del bordo si interrompe sempre nello stesso punto. Usa la Memoria di Giulia per seguire l’incisione.'
+        : 'Tra le venature del cristallo si distingue un disegno. Giulia potrebbe leggerlo con la Memoria.')] });
+  powers.spot({ id: 'incisione-giardini', x: gardenX, z: 8, r: 2.7, who: ['giulia'], act(g, local) {
+    if (!local || !diario.hasTut('passaggio-giardini')) return false;
+    diario.badge('incisione-giardini');
+    hooks.toast('Giulia riconosce il disegno di una terrazza e dei suoi due accessi. Lo copia nel taccuino.');
+    return true;
+  } });
+
   // ---------------------------------------------------------------- inviti (senza chat: solo pulsanti)
   const invBox = h('div', { id: 'invito', hidden: true, role: 'dialog', 'aria-live': 'polite' }); document.body.append(invBox);
   let invT = 0;
@@ -289,12 +335,63 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   let tide = { n: -1, got: new Set(), mine: new Set(), who: new Set(), done: false, beamT: 0 };
   const srand = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   function tidePositions(n) { const r = srand(1 + (n % 100000) * 7919), out = []; while (out.length < NC) { const x = LX - 13 + r() * 24, z = -4.5 + r() * 12; if (out.every(([a, b]) => Math.hypot(a - x, b - z) > 2.2) && Math.hypot(x - LX - 1, z - 5.6) > 1.5 && z > -3) out.push([x, z]); } return out; }
+  const firstPositions = [[-7, 1], [-5, 3], [-3, 5], [-1, 2.5], [2, 1], [4, 3.8]];
+  const firstCount = firstPositions.length, firstDuration = 46;
+  let first = null;
+  function primaMarea() {
+    if (diario.hasTut('prima-marea') || first) return;
+    first = { start: now(), got: new Set(), announced: false, finish: null };
+    hooks.toast('La spiaggia comincia a brillare. Resta a riva per la marea di luce.');
+  }
+  function firstTideTick(t, onBeach) {
+    if (!first) return false;
+    const age = now() - first.start;
+    if (!onBeach || (first.finish !== null && now() >= first.finish)) {
+      first = null; world.setLocalTide(null);
+      return false;
+    }
+    const start = 3, elapsed = age - start;
+    if (elapsed < 0) {
+      crys.forEach(m => { m.visible = false; });
+      world.setLocalTide({ t: elapsed, on: false });
+      chip.hidden = false; chip.textContent = '✨ La luce sale sulla spiaggia…';
+      return true;
+    }
+    if (!first.announced) {
+      first.announced = true; audio.light?.();
+      hooks.toast('Cammina sopra i cristalli per raccoglierli prima che si spengano.');
+    }
+    world.setLocalTide({ t: elapsed, on: elapsed < 9 });
+    const p = me();
+    crys.forEach((m, i) => {
+      m.visible = i < firstCount && elapsed < firstDuration && elapsed >= i * 0.85 && !first.got.has(i);
+      if (!m.visible) return;
+      const [x, z] = firstPositions[i];
+      m.position.set(LX + x, 0.43 + Math.sin(t * 2.2 + i) * 0.075, z); m.rotation.y = t + i;
+      if (Math.hypot(m.position.x - p.x, z - p.z) >= 1.05) return;
+      first.got.add(i); m.visible = false; audio.sparkle(); diario.sparkle(m.position);
+    });
+    if (first.finish === null && (first.got.size === firstCount || elapsed >= firstDuration)) {
+      const completed = first.got.size === firstCount;
+      diario.tut('prima-marea');
+      if (completed) { diario.badge('prima-marea'); audio.light?.(); }
+      first.finish = now() + 4;
+      hooks.toast(completed ? 'Hai raccolto tutti i cristalli. Il ponte di luce, verso est, porta ai Giardini Sospesi.' : 'La marea si ritira. Puoi aspettare la prossima o attraversare il ponte verso i Giardini.');
+    }
+    chip.hidden = false;
+    chip.textContent = first.finish !== null
+      ? `🌅 Prima marea · ${first.got.size}/${firstCount} cristalli`
+      : `✨ Prima marea · ${first.got.size}/${firstCount} · ${Math.ceil(firstDuration - elapsed)} s`;
+    return true;
+  }
   function collectCrystal(c, local, byId) {
-    if (tide.got.has(c)) return; tide.got.add(c); crys[c].visible = false;
+    if (tide.got.has(c)) return; tide.got.add(c);
+    if (!first) crys[c].visible = false;
     if (local) { tide.mine.add(c); audio.sparkle(); diario.sparkle(crys[c].position.clone().setY(0.6)); net.act('mc', { n: tide.n, c }); tide.who.add('me'); }
     else if (byId) tide.who.add(byId);
     if (tide.got.size >= NC && !tide.done) {
-      tide.done = true; tide.beamT = 8; audio.light?.();
+      tide.done = true; tide.beamT = 8;
+      if (!first && zoneOf(me().x, me().z) === 'spiaggia') audio.light?.();
       const z = zoneOf(me().x, me().z);
       if (z === 'spiaggia' && tide.mine.size) { hooks.toast('🌅 Tutti i cristalli insieme: la spiaggia si accende come a mezzogiorno.'); diario.badge('marea'); if (tide.who.size >= 2) diario.badge('insieme'); }
     }
@@ -305,6 +402,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
     const st = tideState(), active = st.t < 69;
     ensureTide();
     const z = zoneOf(me().x, me().z), onBeach = z === 'spiaggia';
+    if (firstTideTick(t, onBeach)) { beam.material.opacity = 0; return; }
     crys.forEach((m, i) => { const vis = active && !tide.got.has(i) && (st.t > (i * 0.7)); m.visible = vis; if (vis) { m.position.set(tide.pos[i][0], 0.45 + Math.sin(t * 2.2 + i) * 0.08, tide.pos[i][1]); m.rotation.y = t + i; } });
     if (active && onBeach) { const p = me(); for (let i = 0; i < NC; i++) if (crys[i].visible && Math.hypot(crys[i].position.x - p.x, crys[i].position.z - p.z) < 0.9) collectCrystal(i, true); }
     const showChip = active && onBeach && !(race && race.joined && !race.done);
@@ -559,7 +657,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   }
 
   return {
-    groundAt, onFall, raceUse, rotta, onAct,
+    groundAt, onFall, raceUse, rotta, onAct, primaMarea,
     requestState() { net.act('st?', {}); },
     set mute(v) { mute = v; }, get mute() { return mute; },
     nearAbitante: (x, z) => abitanti.some(a => Math.hypot(a.x - x, a.z - z) < 2.6),

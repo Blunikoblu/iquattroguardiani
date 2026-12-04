@@ -2,9 +2,9 @@
 // Tutto resta solo in questo browser (localStorage): nessun account, nessun invio in rete.
 // Mantiene la chiave storica 'lu_scoperte' per chi aveva già trovato dei segreti.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612041540';
-import { SECRETS, drawRune } from './secrets.js?v=202612041540';
-import { tappaViaggio } from './viaggio.js?v=202612041540';
+import { h } from './util.js?v=202612041824';
+import { SECRETS, drawRune } from './secrets.js?v=202612041824';
+import { tappaViaggio } from './viaggio.js?v=202612041824';
 
 const LUOGO = { marechiaro: 'Marechiaro', grotta: 'Grotta dei Sussurri', luminos: 'Luminos', cammini: 'I quattro cammini' };
 
@@ -52,8 +52,10 @@ export const DISTINTIVI = [
   { id: 'rotta', nome: 'Buona marea', ico: '⚓', desc: 'Hai tracciato la rotta da Marechiaro alla Grotta dei Sussurri.' },
   { id: 'gara', nome: 'Gara al molo', ico: '🏃', desc: 'Hai corso dalla fontana al palo del molo.' },
   { id: 'vincitore', nome: 'Primo al palo', ico: '🥇', desc: 'Hai vinto una gara contro altri Guardiani.' },
+  { id: 'prima-marea', nome: 'La prima marea', ico: '✧', desc: 'Hai raccolto tutti i cristalli della tua prima marea sulla spiaggia di sale.' },
   { id: 'marea', nome: 'Marea di luce', ico: '🌅', desc: 'Hai raccolto i cristalli della marea insieme agli altri.' },
   { id: 'ponte', nome: 'Il ponte sospeso', ico: '🌉', desc: 'Sei arrivato alla piattaforma finale.' },
+  { id: 'incisione-giardini', nome: 'La terrazza ritrovata', ico: '✦', desc: 'Hai riportato nel taccuino l’incisione della terrazza raggiunta con la Luce di Sophia.' },
   { id: 'iscrizione', nome: 'Luce e Memoria', ico: '✦', desc: 'Hai letto l’iscrizione emersa alla luce di Sophia.' },
   { id: 'eco', nome: 'L\'eco della grotta', ico: '🔔', desc: 'Hai ricomposto la sequenza delle rune.' },
   { id: 'porta', nome: 'La porta invisibile', ico: '🚪', desc: 'Quattro doni hanno aperto la porta nella roccia.' },

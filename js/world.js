@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612041540';
-import { h, wrapText } from './util.js?v=202612041540';
-import { Avatar } from './avatars.js?v=202612041540';
-import { drawRune } from './secrets.js?v=202612041540';
+import { AVATARS } from './config.js?v=202612041824';
+import { h, wrapText } from './util.js?v=202612041824';
+import { Avatar } from './avatars.js?v=202612041824';
+import { drawRune } from './secrets.js?v=202612041824';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -89,6 +89,7 @@ export function buildWorld(scene, data, hooks) {
   }
 
   const objects = [], solids = [], animated = [];
+  const areas = AREAS.map(a => ({ ...a }));
   const solid = (x, z, w, d) => solids.push({ x, z, w, d });
   const solidR = (x, z, r) => solids.push({ x, z, r });
   // bordo invisibile di un'isola ellittica: tanti piccoli ostacoli in cerchio, con varchi dove arrivano i ponti
@@ -728,19 +729,23 @@ export function buildWorld(scene, data, hooks) {
   const tideMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const tide = mesh(new THREE.PlaneGeometry(6, 14), tideMat, LX - 18, 0.6, 2, gL); tide.rotation.y = Math.PI / 2;
   const tideFloor = mesh(new THREE.PlaneGeometry(1, 13).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), LX - 18, 0.05, 2, gL);
-  const NS = 400, saltP = new Float32Array(NS * 3);
-  for (let i = 0; i < NS; i++) { saltP[i * 3] = LX + rnd(-15, 15); saltP[i * 3 + 1] = 0.06; saltP[i * 3 + 2] = 2 + rnd(-6.5, 6.5); }
+  const saltPatches = [[-11, -1.6], [-8, 2.2], [-4.3, 4], [-0.5, 1.3], [3.8, 3.7], [8, 0.8], [11, -0.5]];
+  const saltGrains = saltPatches.flatMap(([x, z]) => Array.from({ length: 60 }, () => {
+    const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random());
+    return [LX + x + Math.cos(a) * r * 2, 0.035 + Math.random() * 0.045, z + Math.sin(a) * r * 1.05];
+  })).sort((a, b) => a[0] - b[0]);
+  const NS = saltGrains.length, saltP = Float32Array.from(saltGrains.flat());
   const newSalt = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(saltP, 3)), new THREE.PointsMaterial({ color: 0xffe08a, size: 0.14, transparent: true, opacity: 0 })); gL.add(newSalt);
-  let lastTide = false, tideFront = LX - 18;
-  animated.push((t, dt, ctx) => {
-    const st = tideState();
+  let lastTide = false, tideFront = LX - 18, localTide = null;
+  animated.push(() => {
+    const st = localTide ?? tideState();
     if (st.on) {
       const f = st.t / 9, front = LX - 18 + f * 34;
       tide.position.x = front; tideMat.opacity = Math.sin(f * Math.PI) * 0.55; tide.scale.y = 1 + Math.sin(f * Math.PI) * 0.4;
       tideFloor.position.x = (LX - 18 + front) / 2; tideFloor.scale.x = Math.max(0.01, front - (LX - 18)); tideFloor.material.opacity = Math.sin(f * Math.PI) * 0.35;
       tideFront = front; newSalt.material.opacity = 0.9;
-      if (!lastTide) hooks.tide?.();
-    } else { tideMat.opacity = 0; tideFloor.material.opacity = 0; newSalt.material.opacity = Math.max(0, 0.9 - (st.t - 9) / 60); }
+      if (!lastTide && !localTide) hooks.tide?.();
+    } else { tideMat.opacity = 0; tideFloor.material.opacity = 0; newSalt.material.opacity = st.t < 0 ? 0.18 + (st.t + 3) * 0.14 : Math.max(0, 0.9 - (st.t - 9) / 60); }
     // il sale nuovo compare solo dove la marea è già passata
     newSalt.geometry.setDrawRange(0, st.on ? Math.floor(NS * Math.min(1, (tideFront - (LX - 18)) / 34)) : NS);
     lastTide = st.on;
@@ -792,7 +797,7 @@ export function buildWorld(scene, data, hooks) {
   mesh(new THREE.CylinderGeometry(12.5, 11, 1.2, 12).scale(1, 1, 0.9), terraceMat, GXL, -0.6, GZ, gL);
   mesh(new THREE.ConeGeometry(11, 18, 12).scale(1, 1, 0.9), islandUnder, GXL, -10, GZ, gL).rotation.x = Math.PI;
   const terraces = [];
-  for (const [dx, y, dz, r] of [[-15, 3.5, -8, 4], [14, 5, -6, 3.5], [-13, -2.5, 12, 3.2], [15, 2, 13, 4.2], [0, 9, -16, 3]]) {
+  for (const [dx, y, dz, r] of [[-15, 3.5, -8, 4], [16, 5, -12, 3.5], [-13, -2.5, 12, 3.2], [17, 3.5, 15, 3.5], [0, 9, -16, 3]]) {
     const g = new THREE.Group(); g.position.set(GXL + dx, y, GZ + dz); gL.add(g);
     mesh(new THREE.CylinderGeometry(r, r * 0.85, 0.5, 10), terraceMat, 0, 0, 0, g); mesh(new THREE.ConeGeometry(r * 0.8, r * 1.4, 10), islandUnder, 0, -r * 0.8, 0, g).rotation.x = Math.PI;
     for (let k = 0; k < 4; k++) { const a = k * 1.6; mesh(new THREE.OctahedronGeometry(0.15, 0), glow(0xbfe8ff), Math.cos(a) * r * 0.6, 0.35, Math.sin(a) * r * 0.6, g); }
@@ -801,7 +806,36 @@ export function buildWorld(scene, data, hooks) {
     const from = new THREE.Vector3(GXL + dx * 0.68, 0, GZ + dz * 0.68), to = g.position.clone(); const d = from.distanceTo(to);
     const b = mesh(new THREE.BoxGeometry(0.7, 0.08, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0c8).multiplyScalar(1.7), transparent: true, opacity: 0.45 }), (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2, gL); b.lookAt(to);
   }
-  edge(GXL, GZ, 12.0, 10.9, [Math.PI, -Math.PI / 2, Math.PI / 2]);
+  const gardenBranches = [
+    { id: 'uccelli', z: -3.2, color: 0xb9edba, visible: true },
+    { id: 'incisioni', z: 8, color: 0xe9d1ff, visible: false },
+  ];
+  for (const branch of gardenBranches) {
+    const { id, z, color } = branch;
+    const crossing = new THREE.Group();
+    crossing.name = 'Collegamento ' + id; gL.add(crossing); branch.crossing = crossing;
+    branch.area = { id: 'ponte-' + id, x0: GXL + 8.5, x1: GXL + 16.3, z0: z - 1.1, z1: z + 1.1, off: !branch.visible };
+    areas.push(branch.area, { id: 'terrazza-' + id, x0: GXL + 15.4, x1: GXL + 20.6, z0: z - 2.45, z1: z + 2.45 });
+    for (let i = 0; i < 10; i++) {
+      const tile = mesh(tileGeo, glow(color, { k: 1.35 }), GXL + 8.8 + i * 0.79, -0.035, z, crossing);
+      tile.rotation.y = Math.PI / 2; tile.scale.set(1.95, 1, 0.96);
+    }
+    crossing.visible = branch.visible;
+    mesh(new THREE.BoxGeometry(5.3, 0.54, 4.95), terraceMat, GXL + 18, -0.27, z, gL);
+    const under = mesh(new THREE.ConeGeometry(3.2, 5.6, 6), islandUnder, GXL + 18, -3.1, z, gL);
+    under.rotation.x = Math.PI;
+    const seat = mesh(new THREE.DodecahedronGeometry(0.52, 0), lam(0xbab5d2), GXL + 18.5, 0.29, z - 0.8, gL);
+    seat.scale.set(1.22, 0.62, 0.90); solidR(GXL + 18.5, z - 0.8, 0.48);
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const leaf = mesh(new THREE.OctahedronGeometry(0.17, 0), glow(color, { k: 1.65 }), GXL + 16.3 + i * 1.05, 0.13 + (i % 2) * 0.08, z + side * 2.18, gL);
+      leaf.scale.y = 1.8;
+    }
+  }
+  function revealGardenCrossing() {
+    const branch = gardenBranches[1];
+    branch.area.off = false; branch.crossing.visible = true;
+  }
+  edge(GXL, GZ, 12.0, 10.9, [Math.PI, -Math.PI / 2, Math.PI / 2, -0.52, 0.56]);
   animated.push(t => { if (!gL.visible) return; for (const o of terraces) o.g.position.y = o.y + Math.sin(t * 0.5 + o.s) * 0.25; });
   // fiori luminosi
   { const fl = []; for (let i = 0; i < 70; i++) { const a = rnd(0, 6.28), r = rnd(3, 10.5); const x = GXL + Math.cos(a) * r, z = GZ + Math.sin(a) * r * 0.9; fl.push([x, z]); }
@@ -822,7 +856,21 @@ export function buildWorld(scene, data, hooks) {
     for (let k = 1; k <= 5; k++) { const tl = mesh(new THREE.PlaneGeometry(0.12, 0.12), new THREE.MeshBasicMaterial({ color: [0xff6a8a, 0x5ab8ff, 0xffc84a, 0x7ad868][i % 4], side: THREE.DoubleSide }), 0, -k * 0.05, k * 0.32, g); tl.rotation.z = Math.PI / 4; }
     kites.push({ g, r: rnd(3, 7), s: rnd(0, 6), y: rnd(3.5, 6), v: rnd(0.25, 0.45) });
   }
-  animated.push(t => { if (!gL.visible) return; for (const o of kites) { const a = t * o.v + o.s; o.g.position.set(GXL + 3 + Math.cos(a) * o.r, o.y + Math.sin(t * 1.4 + o.s) * 0.5, GZ + 3 + Math.sin(a) * o.r); o.g.rotation.y = -a; o.g.children[0].scale.y = 1 + Math.sin(t * 7 + o.s) * 0.6; } });
+  let chiamata = null;
+  function callGardenBirds(x, z) { chiamata = { x, z, remaining: 9 }; }
+  animated.push((t, dt) => {
+    if (chiamata) { chiamata.remaining -= dt; if (chiamata.remaining <= 0) chiamata = null; }
+    if (!gL.visible) return;
+    const near = chiamata ? Math.min(1, (9 - chiamata.remaining) / 2.5, chiamata.remaining / 2) : 0;
+    for (const [i, o] of kites.entries()) {
+      const a = t * o.v + o.s, radius = THREE.MathUtils.lerp(o.r, 0.8 + i * 0.23, near);
+      const x = THREE.MathUtils.lerp(GXL + 3, chiamata?.x ?? GXL + 3, near);
+      const z = THREE.MathUtils.lerp(GZ + 3, chiamata?.z ?? GZ + 3, near);
+      const y = THREE.MathUtils.lerp(o.y, 1.65 + i * 0.15, near);
+      o.g.position.set(x + Math.cos(a) * radius, y + Math.sin(t * 1.4 + o.s) * 0.25, z + Math.sin(a) * radius);
+      o.g.rotation.y = -a; o.g.children[0].scale.y = 1 + Math.sin(t * 7 + o.s) * 0.6;
+    }
+  });
   add({ id: 's-aquiloni', name: 'Uccelli dalla coda lunga', pos: [GXL + 3, 0.8, GZ + 3], radius: 1.5, hidden: true, secret: 'aquiloni', proximity: 2.2, markerY: 2.5, desc: 'Code lunghe come aquiloni.',
     use: () => hooks.toast('🪁 Uno stormo di uccelli con la coda lunga come quella degli aquiloni. A Luca si sono posati sulle spalle e sulle braccia, senza che lui dicesse una parola.') });
   // i cerchi dei primi Guardiani: incisi nel cristallo, quasi cancellati, con quattro incavi come i punti di una bussola
@@ -1018,7 +1066,7 @@ export function buildWorld(scene, data, hooks) {
   }
 
   return {
-    objects, solids, animated, areas: AREAS,
+    objects, solids, animated, areas,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
       grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
@@ -1029,6 +1077,8 @@ export function buildWorld(scene, data, hooks) {
     openArch() { archOpen = true; },
     get archOpen() { return archOpen; },
     footRing, setRegion, fogFor, bookPanel, signupPanel,
+    revealGardenCrossing, callGardenBirds,
+    setLocalTide(state) { localTide = state; },
     get night() { return night; },
     groupOf(region) { return region === 'M' ? gM : region === 'G' ? gG : gL; },
     update(t, dt, ctx) { for (const f of animated) f(t, dt, ctx); },
