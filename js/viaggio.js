@@ -13,7 +13,7 @@ const FINALE = { title: 'Sei arrivato a Luminos', hint: 'Dalla spiaggia di sale,
 
 export function tappaViaggio(data) {
   const luoghi = data.luoghi || {}, segreti = data.segreti || {}, distintivi = data.distintivi || {};
-  if (LUMINOS.some(id => luoghi[id])) return { index: TAPPE.length, done: true, ...FINALE };
+  if (distintivi.pietra && LUMINOS.some(id => luoghi[id])) return { index: TAPPE.length, done: true, ...FINALE };
   const index = distintivi.pietra ? 6 : luoghi.lago ? 5 : segreti['rune-grotta'] ? 4 : luoghi.grotta ? 3 : distintivi.rotta ? 2 : data.viaggio?.tonino ? 1 : 0;
   return { index, done: false, ...TAPPE[index] };
 }

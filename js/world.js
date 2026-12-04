@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612041824';
-import { h, wrapText } from './util.js?v=202612041824';
-import { Avatar } from './avatars.js?v=202612041824';
-import { drawRune } from './secrets.js?v=202612041824';
+import { AVATARS } from './config.js?v=202612041911';
+import { h, wrapText } from './util.js?v=202612041911';
+import { Avatar } from './avatars.js?v=202612041911';
+import { drawRune } from './secrets.js?v=202612041911';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -622,10 +622,17 @@ export function buildWorld(scene, data, hooks) {
   const portal = mesh(new THREE.CircleGeometry(2.1, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ map: portalTex, transparent: true, opacity: 0, side: THREE.DoubleSide }), 0, 0, 0, archG);
   const archHalo = halo(0xfff0c8, 6, 0, 1.2, 0, archG, 0);
   archRing.visible = false;
-  let archOpen = false;
-  animated.push(t => { if (!gG.visible) return; const target = archOpen ? 1 : 0; portal.material.opacity += (target * 0.95 - portal.material.opacity) * 0.05; archHalo.material.opacity = portal.material.opacity * (0.45 + Math.sin(t * 2.4) * 0.15); archRing.visible = portal.material.opacity > 0.05; });
-  add({ id: 'arco', name: "L'arco di luce", pos: [GX, 1, CZ - 6], radius: 2.4, markerY: 2.8, desc: 'Il passaggio verso Luminos.',
-    use: () => { if (archOpen) hooks.travel('luminos'); else hooks.toast('L\'acqua è ferma. Prima prendi una delle quattro pietre.'); } });
+  const stoneCollected = () => hooks.hasStone?.() === true;
+  animated.push(t => {
+    if (!gG.visible) return;
+    if (!stoneCollected()) { portal.material.opacity = archHalo.material.opacity = 0; archRing.visible = false; return; }
+    portal.material.opacity += (0.95 - portal.material.opacity) * 0.05;
+    archHalo.material.opacity = portal.material.opacity * (0.45 + Math.sin(t * 2.4) * 0.15);
+    archRing.visible = portal.material.opacity > 0.05;
+  });
+  add({ id: 'arco', name: "L’arco di luce", pos: [GX, 1, CZ - 6], radius: 2.4, markerY: 2.8, desc: 'Il passaggio verso Luminos.',
+    enabled: stoneCollected,
+    use: () => { if (stoneCollected()) hooks.travel('luminos'); } });
   // la barca all'approdo, per tornare a Marechiaro
   boat(GX + 4.5, 23.6, 0xe8e4da, -0.6, gG, true);
   add({ id: 'barca-ritorno', name: 'La barca', pos: [GX + 3.6, 0.5, 21.6], radius: 2, markerY: 1.5, desc: 'Torna a Marechiaro.',
@@ -1074,8 +1081,7 @@ export function buildWorld(scene, data, hooks) {
     marcoBoat, dolphins, stones, sea, CAMMINI, apertura,
     // attrezzi per costruire le attività e i nuovi luoghi negli altri moduli
     kit: { mesh, lam, glow, box, canvasTex, sign, halo, haloTex, add, npc, solid, solidR, edge, animated, gM, gG, gL, islandMat, islandUnder, saltWhite, LX, GX, CZ, GXL, GZ, BX, BZ, PX, AX, AZ },
-    openArch() { archOpen = true; },
-    get archOpen() { return archOpen; },
+    get archOpen() { return stoneCollected(); },
     footRing, setRegion, fogFor, bookPanel, signupPanel,
     revealGardenCrossing, callGardenBirds,
     setLocalTide(state) { localTide = state; },

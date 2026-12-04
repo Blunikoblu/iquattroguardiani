@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612041824';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041824';
-import { h } from './util.js?v=202612041824';
-import { audio } from './audio.js?v=202612041824';
-import { Avatar, previewRenderer } from './avatars.js?v=202612041824';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041824';
-import { createDiario } from './diario.js?v=202612041824';
-import { createPowers } from './powers.js?v=202612041824';
-import { createAttivita } from './attivita.js?v=202612041824';
-import { createLuoghi } from './luoghi.js?v=202612041824';
-import { RUNE_CACCIA } from './rune.js?v=202612041824';
-import { testo } from './testi.js?v=202612041824';
-import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041824';
-import { createNet } from './net.js?v=202612041824';
-import { createUI } from './ui.js?v=202612041824';
+import { createFX } from './fx.js?v=202612041911';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041911';
+import { h } from './util.js?v=202612041911';
+import { audio } from './audio.js?v=202612041911';
+import { Avatar, previewRenderer } from './avatars.js?v=202612041911';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041911';
+import { createDiario } from './diario.js?v=202612041911';
+import { createPowers } from './powers.js?v=202612041911';
+import { createAttivita } from './attivita.js?v=202612041911';
+import { createLuoghi } from './luoghi.js?v=202612041911';
+import { RUNE_CACCIA } from './rune.js?v=202612041911';
+import { testo } from './testi.js?v=202612041911';
+import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041911';
+import { createNet } from './net.js?v=202612041911';
+import { createUI } from './ui.js?v=202612041911';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -58,6 +58,7 @@ const hooks = {
   openPanel: (nodes, label) => ui.openPanel(nodes, { label }),
   becomeGuardian: id => { ui.closePanel(); setGuardian(id); },
   takeStone: id => takeStone(id),
+  hasStone: () => secrets.hasBadge('pietra'),
   travel: where => travel(where),
   race: () => attivita.raceUse(),
   rotta: () => attivita.rotta(),
@@ -318,10 +319,16 @@ function fadeTo(mid, color = '#ffffff') {
   setTimeout(() => { mid(); setTimeout(() => fade.classList.remove('on'), 120); }, 650);
 }
 function takeStone(id) {
+  const guardian = AVATARS.find(a => a.id === id);
+  if (!guardian) return;
   ui.closePanel();
-  secrets.badge('pietra');
-  if (myChoice.av !== id) setGuardian(id); else { me.play('party'); ui.toast(`La pietra ti riconosce, ${AVATARS.find(a => a.id === id).nome}.`); }
-  if (!world.archOpen) { world.openArch(); audio.light(); setTimeout(() => ui.toast('La superficie del lago si solleva in un arco di luce. Oltre l\'arco c\'è una spiaggia bianca, sotto due soli.'), 900); }
+  const firstStone = secrets.badge('pietra');
+  if (myChoice.av !== id) setGuardian(id);
+  else { me.play('party'); ui.toast(`La pietra ti riconosce, ${guardian.nome}.`); }
+  if (firstStone) {
+    audio.light();
+    setTimeout(() => ui.toast('La superficie del lago si solleva in un arco di luce. Oltre l’arco c’è una spiaggia bianca, sotto due soli.'), 900);
+  }
 }
 // la traversata: da Marechiaro si esce in barca, si gira al largo e si doppia il promontorio
 const RIDE = new THREE.CatmullRomCurve3(
@@ -337,11 +344,12 @@ function travel(where) {
     return;
   }
   if (where === 'luminos') {
+    if (!world.archOpen) { ui.toast('Prima raccogli una delle quattro pietre sul lago.'); return; }
     audio.light();
     fadeTo(() => { const q = world.points.luminos; player.teleport(q.x, q.z, q.yaw); setTimeout(() => ui.toast('Il sale scricchiola sotto i piedi. Alza lo sguardo: nel cielo ci sono due soli.'), 400); }, '#fff6e0');
     return;
   }
-  if (where === 'grottaDaLuminos') { world.openArch(); fadeTo(() => { const q = world.points.grottaDaLuminos; player.teleport(q.x, q.z, q.yaw); }, '#fff6e0'); return; }
+  if (where === 'grottaDaLuminos') { fadeTo(() => { const q = world.points.grottaDaLuminos; player.teleport(q.x, q.z, q.yaw); }, '#fff6e0'); return; }
   if (where.startsWith('cammino-')) { const id = where.slice(8), q = luoghi.spawn(id); audio.light(); fadeTo(() => { player.teleport(q.x, q.z, q.yaw); setTimeout(() => luoghi.arrivo(id), 500); }, '#fff6e0'); return; }
   if (where === 'belvedere') { fadeTo(() => player.teleport(439, 21.8, Math.PI), '#fff6e0'); return; }
   if (where === 'marechiaro') { fadeTo(() => { const q = world.points.marechiaro; player.teleport(q.x, q.z, q.yaw); ui.toast('«Buona marea», dice Tonino, come dice a chiunque torni dal mare.'); }, '#e8f4ff'); }
@@ -384,7 +392,11 @@ function teleportNear(o) {
 }
 const LUOGHI = ['marechiaro', 'grotta', 'lago', 'spiaggia', 'giardini', 'arena', 'belvedere'];
 function listPanel() {
-  const items = world.objects.filter(o => (!o.enabled || o.enabled()) && (!o.hidden || (o.secret && secrets.has(o.secret))));
+  const reachedLuminos = secrets.tappa().done;
+  const items = world.objects.filter(o =>
+    (reachedLuminos || o.pos.x < 300) &&
+    (!o.enabled || o.enabled()) &&
+    (!o.hidden || (o.secret && secrets.has(o.secret))));
   const group = (z) => { const arr = items.filter(o => zoneOf(o.pos.x, o.pos.z) === z); return arr.length ? [h('h3', { style: 'margin-top:14px' }, ZONES[z].nome), h('ul', { class: 'list' }, ...arr.map(o => h('li', {}, h('button', { type: 'button', onclick: () => { ui.closePanel(); teleportNear(o); use(o); } }, h('b', {}, o.name), o.desc))))] : []; };
   ui.openPanel([h('h2', {}, 'Elenco dei luoghi'),
     h('p', { class: 'muted' }, 'Una versione senza 3D: scegli un oggetto e lo apro per te (e ti porto lì davanti).'),
@@ -446,7 +458,6 @@ function checkpointViaggio(tappa) {
   const label = { grotta: 'Riprendi dall’approdo', lago: 'Riprendi dal lago', luminos: 'Torna alla spiaggia di sale' }[luogo];
   const go = () => {
     ui.closePanel();
-    if (secrets.hasBadge('pietra')) world.openArch();
     const q = world.points[luogo];
     fadeTo(() => player.teleport(q.x, q.z, q.yaw), luogo === 'luminos' ? '#fff6e0' : '#101425');
   };
@@ -691,7 +702,6 @@ diaryReady = true;
 $('secretsBtn').hidden = false; powerBtn.hidden = false;
 attivita.mute = safety.mute;
 secrets.setDove(ZONES[myZone]?.nome || ''); secrets.luogo(myZone);
-if (secrets.hasBadge('pietra')) world.openArch();
 refreshViaggio(); tutorial.refresh();
 // arrivo dal QR code stampato nel libro: un piccolo benvenuto e un distintivo (nessun dato raccolto)
 if (new URLSearchParams(location.search).get('da') === 'libro') setTimeout(() => { secrets.badge('lettore'); ui.toast('📖 Benvenuto dal libro! Le pagine continuano qui.'); }, 2500);

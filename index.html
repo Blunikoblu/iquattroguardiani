@@ -13,7 +13,7 @@
 <meta property="og:url" content="https://blunikoblu.github.io/iquattroguardiani/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/copertina.jpg">
-<link rel="stylesheet" href="css/luminos.css?v=202612041824">
+<link rel="stylesheet" href="css/luminos.css?v=202612041911">
 </head>
 <body>
 <canvas id="scene" aria-label="Mondo in 3D di Luminos. Per una versione illustrata, scegli Esplora senza 3D nella schermata iniziale." role="img"></canvas>
@@ -100,7 +100,7 @@
 <script type="module">
 const status = document.getElementById('introStatus');
 status.textContent = 'Sto preparando il mondo 3D…';
-import('./js/main.js?v=202612041824').catch(error => {
+import('./js/main.js?v=202612041911').catch(error => {
   console.error(error);
   if (!document.getElementById('go1').hidden) return;
   status.textContent = 'Il gioco 3D non si è avviato. Puoi aprire il percorso illustrato qui sotto.';

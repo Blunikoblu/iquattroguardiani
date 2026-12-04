@@ -2,9 +2,9 @@
 // Tutto resta solo in questo browser (localStorage): nessun account, nessun invio in rete.
 // Mantiene la chiave storica 'lu_scoperte' per chi aveva già trovato dei segreti.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612041824';
-import { SECRETS, drawRune } from './secrets.js?v=202612041824';
-import { tappaViaggio } from './viaggio.js?v=202612041824';
+import { h } from './util.js?v=202612041911';
+import { SECRETS, drawRune } from './secrets.js?v=202612041911';
+import { tappaViaggio } from './viaggio.js?v=202612041911';
 
 const LUOGO = { marechiaro: 'Marechiaro', grotta: 'Grotta dei Sussurri', luminos: 'Luminos', cammini: 'I quattro cammini' };
 
