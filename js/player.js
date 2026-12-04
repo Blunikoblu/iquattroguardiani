@@ -21,6 +21,25 @@ export function createCollider(R = 0.3) {
   return { areas, solids, blocked, open, R };
 }
 
+// Cerca un punto raggiungibile attorno all'oggetto, senza attraversare una parete.
+export function interactionApproach(collider, from, to, radius) {
+  const approach = Math.atan2(from.z - to.z, from.x - to.x);
+  for (const angularOffset of [0, 0.35, -0.35, 0.75, -0.75, 1.3, -1.3]) {
+    const angle = approach + angularOffset;
+    for (const scale of [0.83, 0.95, 0.61]) {
+      const x = to.x + Math.cos(angle) * radius * scale, z = to.z + Math.sin(angle) * radius * scale;
+      if (collider.blocked(x, z)) continue;
+      const dx = x - from.x, dz = z - from.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.22));
+      let clear = true;
+      for (let i = 1; i < n; i++) {
+        if (collider.blocked(from.x + dx * i / n, from.z + dz * i / n)) { clear = false; break; }
+      }
+      if (clear) return { x, z };
+    }
+  }
+  return null;
+}
+
 export function createPlayer(canvas, collider, opts) {
   const isTouch = opts.isTouch;
   const pos = { x: opts.spawn.x, z: opts.spawn.z };

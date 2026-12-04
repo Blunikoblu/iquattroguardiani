@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612041526';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041526';
-import { h } from './util.js?v=202612041526';
-import { audio } from './audio.js?v=202612041526';
-import { Avatar, previewRenderer } from './avatars.js?v=202612041526';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041526';
-import { createDiario } from './diario.js?v=202612041526';
-import { createPowers } from './powers.js?v=202612041526';
-import { createAttivita } from './attivita.js?v=202612041526';
-import { createLuoghi } from './luoghi.js?v=202612041526';
-import { RUNE_CACCIA } from './rune.js?v=202612041526';
-import { testo } from './testi.js?v=202612041526';
-import { createCollider, createPlayer } from './player.js?v=202612041526';
-import { createNet } from './net.js?v=202612041526';
-import { createUI } from './ui.js?v=202612041526';
+import { createFX } from './fx.js?v=202612041540';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041540';
+import { h } from './util.js?v=202612041540';
+import { audio } from './audio.js?v=202612041540';
+import { Avatar, previewRenderer } from './avatars.js?v=202612041540';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041540';
+import { createDiario } from './diario.js?v=202612041540';
+import { createPowers } from './powers.js?v=202612041540';
+import { createAttivita } from './attivita.js?v=202612041540';
+import { createLuoghi } from './luoghi.js?v=202612041540';
+import { RUNE_CACCIA } from './rune.js?v=202612041540';
+import { testo } from './testi.js?v=202612041540';
+import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041540';
+import { createNet } from './net.js?v=202612041540';
+import { createUI } from './ui.js?v=202612041540';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -61,6 +61,7 @@ const hooks = {
   travel: where => travel(where),
   race: () => attivita.raceUse(),
   rotta: () => attivita.rotta(),
+  parlaTonino: () => secrets.parlaConTonino(),
   tide: () => { if (entered && zoneOf(player.pos.x, player.pos.z) === 'spiaggia') ui.toast('✨ Arriva la marea di luce! Dove passa, lascia il sale.'); },
 };
 const world = buildWorld(scene, data, hooks);
@@ -71,9 +72,15 @@ fx.makeWater(world.sea);
 // ---------- Sicurezza: nascondere, silenziare, segnalare (solo su questo dispositivo, tranne la segnalazione) ----------
 const safety = { hidden: new Set(), hideAll: store.get('nascondi', '0') === '1', mute: store.get('muto', '0') === '1' };
 let tutorial = { refresh() {}, tick() {} };
+let diaryReady = false;
 
 // ---------- Taccuino, poteri, attività e i quattro cammini ----------
-const secrets = createDiario({ scene, ui, audio, rune: RUNE_CACCIA, onChange: () => { $('secretsN').textContent = `${secrets.count}/${secrets.total}`; tutorial.refresh(); } });
+const secrets = createDiario({ scene, ui, audio, rune: RUNE_CACCIA, riprendi: checkpointViaggio, onChange: () => {
+  if (!diaryReady) return;
+  $('secretsN').textContent = `${secrets.count}/${secrets.total}`;
+  tutorial.refresh();
+  refreshViaggio();
+} });
 const powers = createPowers({ scene, ui, audio, diario: secrets });
 const meInfo = () => ({ x: player.pos.x, z: player.pos.z, y: player.y, av: myChoice.av, nick: myChoice.nick });
 const actHooks = {
@@ -216,18 +223,27 @@ function onTap(x, y) {
   if (!entered || ui.panelOpen || riding) return;
   audio.unlock();
   let best = null, bestD = isTouch ? 60 : 45;
-  const test = (p, item) => { tmp.copy(p).project(camera); if (tmp.z > 1) return; const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; const d = Math.hypot(sx - x, sy - y); if (d < bestD) { bestD = d; best = item; } };
+  const test = (p, item) => { tmp.copy(p).project(camera); if (tmp.z < -1 || tmp.z > 1) return; const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; const d = Math.hypot(sx - x, sy - y); if (d < bestD) { bestD = d; best = item; } };
   for (const o of world.objects) { if ((o.hidden && !o._near && !(o.revealUntil > performance.now() / 1000)) || (o.enabled && !o.enabled())) continue; if (Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z) > 18) continue; test(tmp2.set(o.pos.x, o.markerY ?? o.pos.y + 0.4, o.pos.z), { o }); }
   for (const [id, o] of others) if (o.av.g.visible) test(tmp2.set(o.av.g.position.x, 1.2, o.av.g.position.z), { id });
   if (best?.o) {
     const o = best.o, d = Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z);
-    if (d <= o.radius * 0.9) { use(o); return; }
-    const k = Math.max(0, (d - o.radius * 0.6) / d);
-    routeTo(player.pos.x + (o.pos.x - player.pos.x) * k, player.pos.z + (o.pos.z - player.pos.z) * k, () => { player.lookAt(o.pos.x, o.pos.z); use(o); });
+    const radius = o.hidden ? o.radius * 0.8 : o.radius;
+    const apri = () => {
+      if (Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z) > radius + 0.04) return;
+      player.lookAt(o.pos.x, o.pos.z); use(o);
+    };
+    if (d <= radius) apri();
+    else {
+      const spot = interactionApproach(collider, player.pos, o.pos, radius);
+      if (spot) routeTo(spot.x, spot.z, apri);
+      else ui.toast('Avvicinati da un altro lato per raggiungerlo.');
+    }
     return;
   }
   if (best?.id) { const o = others.get(best.id); if (o) routeTo(o.av.g.position.x + 0.9, o.av.g.position.z + 0.9, () => { player.lookAt(o.av.g.position.x, o.av.g.position.z); say('wave', best.id); }); return; }
   ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  ground.constant = -(attivita.groundAt(player.pos.x, player.pos.z) ?? 0);
   if (ray.ray.intersectPlane(ground, tmp)) {
     if (Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z) > 40) return;
     if (!collider.blocked(tmp.x, tmp.z)) { routeTo(tmp.x, tmp.z); showTapMark(tmp); }
@@ -236,7 +252,7 @@ function onTap(x, y) {
 const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.24, 20), new THREE.MeshBasicMaterial({ color: 0xf5c56b, transparent: true, depthWrite: false }));
 tapMark.rotation.x = -Math.PI / 2; tapMark.visible = false; scene.add(tapMark);
 let tapT = 0;
-function showTapMark(p) { tapMark.position.set(p.x, 0.05, p.z); tapMark.visible = true; tapT = 0.8; }
+function showTapMark(p) { tapMark.position.set(p.x, 0.05 + (attivita.groundAt(p.x, p.z) ?? 0), p.z); tapMark.visible = true; tapT = 0.8; }
 
 addEventListener('keydown', e => {
   if (!entered || e.target.tagName === 'INPUT' || ui.panelOpen) return;
@@ -285,6 +301,7 @@ let myZone = 'marechiaro', areaT = 0, ambT = 0, ringT = 0;
 const fogCol = new THREE.Color();
 function onZoneChange(z, prev) {
   const tag = $('areaTag'); tag.textContent = ZONES[z].nome.toUpperCase(); tag.classList.add('show'); clearTimeout(areaT); areaT = setTimeout(() => tag.classList.remove('show'), 2600);
+  if (z === 'lago' && !secrets.data.luoghi.lago) ui.toast('La fessura si apre su un lago immobile. Quattro luci brillano sull’isolotto.');
   if (z === 'ponte' && prev === 'spiaggia') ui.toast('Il ponte di luce non è solido come pietra, eppure regge. Guarda sotto i tuoi passi.');
   net.updateMe({ zona: z });
   secrets.setDove(ZONES[z].nome); secrets.luogo(z);
@@ -320,7 +337,7 @@ function travel(where) {
   }
   if (where === 'luminos') {
     audio.light();
-    fadeTo(() => { const q = world.points.luminos; player.teleport(q.x, q.z, q.yaw); setTimeout(() => ui.toast('Non è sabbia: sono granelli di sale che brillano di luce propria. E davanti, dove dovrebbe esserci il mare, c\'è il cielo.'), 400); }, '#fff6e0');
+    fadeTo(() => { const q = world.points.luminos; player.teleport(q.x, q.z, q.yaw); setTimeout(() => ui.toast('Il sale scricchiola sotto i piedi. Alza lo sguardo: nel cielo ci sono due soli.'), 400); }, '#fff6e0');
     return;
   }
   if (where === 'grottaDaLuminos') { world.openArch(); fadeTo(() => { const q = world.points.grottaDaLuminos; player.teleport(q.x, q.z, q.yaw); }, '#fff6e0'); return; }
@@ -408,7 +425,7 @@ function reportPanel(id) {
 }
 // uscita rapida: si chiude la connessione e nessuno ti vede più
 async function exitNow() {
-  ui.closePanel(); entered = false; player.enabled = false;
+  ui.closePanel(); entered = false; $('viaggioBtn').hidden = true; player.enabled = false;
   try { await net.close(); } catch (e) {}
   document.body.append(h('div', { id: 'uscita' }, h('div', {}, h('h2', {}, 'Sei uscito da Luminos'), h('p', {}, 'Nessuno ti vede più. Il tuo taccuino resta salvato in questo browser.'),
     h('button', { class: 'go', type: 'button', onclick: () => location.reload() }, 'Rientra'))));
@@ -421,6 +438,28 @@ function guardianPanel() {
     h('p', {}, { marco: '💧 ', sophia: '☀️ ', giulia: '📜 ', luca: '🌿 ' }[myChoice.av], testo('potere-' + myChoice.av)),
     h('p', { class: 'muted', style: 'margin-top:12px' }, 'Puoi cambiare Guardiano quando vuoi: serve anche per gli enigmi che chiedono più doni. La scelta resta salvata solo in questo browser.')], { label: 'Il tuo Guardiano' });
 }
+// Il taccuino propone un luogo noto dove riprendere, senza memorizzare coordinate del visitatore.
+function checkpointViaggio(tappa) {
+  if (riding || regionOf(player.pos.x) !== 'M' || tappa.index < 3) return null;
+  const luogo = tappa.done ? 'luminos' : tappa.index >= 5 ? 'lago' : 'grotta';
+  const label = { grotta: 'Riprendi dall’approdo', lago: 'Riprendi dal lago', luminos: 'Torna alla spiaggia di sale' }[luogo];
+  const go = () => {
+    ui.closePanel();
+    if (secrets.hasBadge('pietra')) world.openArch();
+    const q = world.points[luogo];
+    fadeTo(() => player.teleport(q.x, q.z, q.yaw), luogo === 'luminos' ? '#fff6e0' : '#101425');
+  };
+  return { label, go };
+}
+let lastTappa = -1;
+function refreshViaggio() {
+  const button = $('viaggioBtn'), tappa = secrets.tappa();
+  button.hidden = !entered || tappa.done;
+  if (lastTappa === tappa.index) return;
+  lastTappa = tappa.index;
+  button.replaceChildren(h('span', {}, h('small', {}, 'Prossimo passo'), h('strong', {}, tappa.title)));
+}
+$('viaggioBtn').onclick = () => openTaccuino();
 function openTaccuino() { secrets.tut('taccuino'); tutorial.refresh(); ui.openPanel(secrets.panel(), { label: 'Taccuino' }); }
 // il libro: copertina, presentazione, età, acquisto, estratto, social e parola segreta del libro
 function libroPanel() {
@@ -486,7 +525,7 @@ tutorial = (() => {
     box.replaceChildren(h('button', { type: 'button', class: 'x', 'aria-label': 'Chiudi la guida', onclick: () => { box.hidden = true; forced = false; store.set('tutChiuso', '1'); } }, '✕'),
       h('small', {}, `PRIMI PASSI · ${done}/${steps.length}`), h('b', {}, cur[1]), h('span', {}, cur[2]),
       h('div', { class: 'dots' }, ...steps.map(s => h('i', { class: secrets.hasTut(s[0]) ? 'ok' : '' }))));
-    box.hidden = !forced && store.get('tutChiuso', '0') === '1';
+    box.hidden = !forced;
   }
   return {
     refresh,
@@ -549,12 +588,15 @@ function tick(dt, time) {
     if (performance.now() - o.seen > NET.staleMs * 5 && !net.peers.has(id)) removeOther(id);
   }
 
-  const target = entered && !ui.panelOpen ? pickTarget() : null;
+  const canInteract = entered && !ui.panelOpen && !riding;
+  const target = canInteract ? pickTarget() : null;
+  const tappa = secrets.tappa(), guida = tappa.target === 'pietra' ? `pietra-${myChoice.av}` : tappa.target;
   for (const o of world.objects) {
     const revealed = o.revealUntil > time && (!o.secret || !secrets.has(o.secret));
-    const show = entered && ((o._near && (!o.hidden || o === target)) || revealed) && (!o.enabled || o.enabled());
+    const vicino = o.id === guida && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 12;
+    const show = canInteract && (vicino || (o._near && (!o.hidden || o === target)) || revealed) && (!o.enabled || o.enabled());
     o.marker.visible = show;
-    if (show) { o.marker.position.set(o.pos.x, (o.markerY ?? o.pos.y + 0.55) + Math.sin(time * 3) * 0.04, o.pos.z); o.marker.rotation.y = time * 1.5; o.marker.scale.setScalar(o === target ? 1.4 : 0.8); }
+    if (show) { o.marker.position.set(o.pos.x, (o.markerY ?? o.pos.y + 0.55) + Math.sin(time * 3) * 0.04, o.pos.z); o.marker.rotation.y = time * 1.5; o.marker.scale.setScalar(o === target ? 1.4 : vicino ? 1.65 : 0.8); }
   }
   if (target !== current) { current = target; promptBtn.hidden = !target; if (target) promptBtn.textContent = (isTouch ? 'Tocca: ' : 'E · ') + target.name; }
 
@@ -573,7 +615,16 @@ function tick(dt, time) {
   const F = luoghi.fogFor(zona) || world.fogFor(zona, p.z), a = Math.min(1, dt * 2.5);
   scene.fog.color.lerp(fogCol.setHex(F.c), a); scene.fog.near += (F.near - scene.fog.near) * a; scene.fog.far += (F.far - scene.fog.far) * a; scene.background.copy(scene.fog.color);
   ambT -= dt;
-  if (ambT <= 0) { ambT = 0.25; const amb = zona === 'marechiaro' || zona === 'scogli' || (zona === 'grotta' && p.z > 15.5) ? 'molo' : zona === 'grotta' || zona === 'lago' || zona === 'sala' ? 'caverne' : zona === 'selva' || zona === 'monte' || zona === 'risacca' ? zona : 'piazza'; audio.ambient(0.25, { area: amb, acqua: 0, t: time }); if (entered || cinema) audio.music(zona === 'marechiaro' || zona === 'scogli' || (zona === 'grotta' && p.z > 15.5) ? 'marechiaro' : zona === 'grotta' ? (p.z > 4.5 ? null : 'grotta') : zona === 'lago' || zona === 'sala' ? 'grotta' : 'luminos', world.night); }
+  if (ambT <= 0) {
+    ambT = 0.25;
+    const porto = zona === 'marechiaro' || zona === 'scogli' || (zona === 'grotta' && p.z > 17.5);
+    const tunnel = zona === 'grotta' && !porto;
+    const caverna = zona === 'lago' || zona === 'sala';
+    const amb = porto ? 'molo' : tunnel ? 'tunnel' : caverna ? 'caverne' : zona === 'selva' || zona === 'monte' || zona === 'risacca' ? zona : 'piazza';
+    const mare = porto ? 1 : tunnel ? THREE.MathUtils.smoothstep(p.z, 7.5, 17.5) : 0;
+    audio.ambient(0.25, { area: amb, acqua: 0, mare, t: time });
+    if (entered || cinema) audio.music(porto ? 'marechiaro' : tunnel ? null : caverna ? 'grotta' : 'luminos', world.night);
+  }
 
   if (cinema) cinema(dt); else updateCamera(dt, zona);
   if (window.__lu?.camHook) window.__lu.camHook(camera, time, dt); // riprese dei video
@@ -589,6 +640,7 @@ requestAnimationFrame(frame);
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const g = u ? Math.max(0, Math.round((u - today) / 86400000)) : null;
   $('introCount').textContent = data.cartaceo ? 'Il libro è disponibile su Amazon, in cartaceo e in ebook.' : data.acquisto ? 'L\'ebook è disponibile su Amazon. Il cartaceo arriva presto.' : g != null ? (g === 0 ? 'Il libro esce oggi!' : `Mancano ${g} ${g === 1 ? 'giorno' : 'giorni'} all'uscita del libro.`) : `Uscita: ${data.periodo || 'presto'}.`;
+  $('introSignupRow').hidden = false;
   $('introSignup').onclick = () => ui.openPanel(world.signupPanel(), { label: data.cartaceo ? 'Prossime uscite' : 'Avvisami quando esce' });
   if (data.cartaceo) {
     $('introSignup').textContent = 'Avvisami delle prossime uscite';
@@ -606,7 +658,7 @@ requestAnimationFrame(frame);
 // ---------- Volo d'apertura su Marechiaro (si salta toccando lo schermo) ----------
 let cinema = null;
 function flyover() {
-  if (reduceMotion || new URLSearchParams(location.search).has('nofly')) return Promise.resolve();
+  if (reduceMotion || secrets.tappa().index > 0 || new URLSearchParams(location.search).has('nofly')) return Promise.resolve();
   return new Promise(done => {
     const P = [[-26, 16, -46], [-6, 9, -22], [9, 5.5, -4], [4, 3.6, 8.5], [0, 2.9, 20.4]].map(a => new THREE.Vector3(...a));
     const L = [[0, 10, 34], [0, 6, 26], [2, 2, 12], [0, 1.4, 14], [0, 1.3, 14]].map(a => new THREE.Vector3(...a));
@@ -624,17 +676,22 @@ function flyover() {
 
 net.watch(); // conta chi è a Luminos già dalla schermata iniziale
 // ---------- Entrata ----------
-const choice = await ui.intro(myChoice, previewRenderer);
+const selection = ui.intro(myChoice, previewRenderer);
+$('introStatus').hidden = true;
+$('go1').hidden = false;
+const choice = await selection;
 myChoice = choice;
 store.set('nick', choice.nick); store.set('av', choice.av);
 buildMe();
 audio.unlock();
 await flyover();
 entered = true;
+diaryReady = true;
 $('secretsBtn').hidden = false; powerBtn.hidden = false;
 attivita.mute = safety.mute;
 secrets.setDove(ZONES[myZone]?.nome || ''); secrets.luogo(myZone);
-tutorial.refresh();
+if (secrets.hasBadge('pietra')) world.openArch();
+refreshViaggio(); tutorial.refresh();
 // arrivo dal QR code stampato nel libro: un piccolo benvenuto e un distintivo (nessun dato raccolto)
 if (new URLSearchParams(location.search).get('da') === 'libro') setTimeout(() => { secrets.badge('lettore'); ui.toast('📖 Benvenuto dal libro! Le pagine continuano qui.'); }, 2500);
 audio.unlock();

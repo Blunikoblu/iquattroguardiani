@@ -60,7 +60,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(245,197,107,.85)}
 
 /* pannello */
-#panel{position:fixed;inset:0;z-index:6;background:rgba(8,7,20,.72);display:flex;align-items:center;justify-content:center;padding:16px;user-select:text;-webkit-user-select:text;touch-action:auto}
+#panel{position:fixed;inset:0;z-index:11;background:rgba(8,7,20,.72);display:flex;align-items:center;justify-content:center;padding:16px;user-select:text;-webkit-user-select:text;touch-action:auto}
 #card{background:#1b1934;border:1px solid #363158;border-radius:10px;max-width:560px;width:100%;max-height:84vh;overflow:auto;padding:24px 22px;font:17px/1.55 Georgia,serif;-webkit-overflow-scrolling:touch}
 #card h2{font:700 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#f5c56b;margin-bottom:16px}
 #card h3{font-size:22px;margin-bottom:10px}
@@ -99,7 +99,19 @@ button{font:inherit;color:inherit;cursor:pointer}
 .swatch[aria-pressed=true]{border-color:#ecebe6;box-shadow:0 0 0 2px #12102a inset}
 
 /* intro */
-#intro{position:fixed;inset:0;z-index:10;background:radial-gradient(ellipse at 50% 35%,#3a2c62 0%,#1a1738 45%,#0c0b1e 80%);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;overflow:auto;touch-action:auto}
+#intro{position:fixed;inset:0;z-index:10;background:radial-gradient(ellipse at 50% 35%,#3a2c62 0%,#1a1738 45%,#0c0b1e 80%);display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px;overflow:auto;touch-action:auto}
+#intro1,#intro2{flex:none;margin-block:auto}
+#intro1{width:min(560px,100%)}
+#introStatus:empty{display:none}
+#introGuide{max-width:520px;margin:16px auto 0}
+#introGuide summary{width:fit-content;margin-inline:auto;padding:8px;color:#f5c56b;cursor:pointer}
+#introGuide[open]{padding:4px 14px 14px;border:1px solid #494263;border-radius:12px;background:#1a1738}
+#introGuide p{margin:8px 0 0;color:#d4cee5;font:16px/1.45 ui-sans-serif,system-ui}
+#introGuide a{display:inline-block;margin-top:12px;color:#f5c56b}
+.intro-places{display:grid;gap:12px;list-style:none;padding:0;margin:16px 0 0;text-align:left}
+.intro-places li{display:grid;grid-template-columns:clamp(72px,22%,104px) 1fr;gap:12px;align-items:start}
+.intro-places img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}
+.intro-places h2{color:#f3eefc;font:700 19px/1.2 Georgia,serif}
 #intro .k{font:700 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;color:#f5c56b;margin-bottom:18px}
 #intro h1{font:700 clamp(28px,6vw,46px)/1.1 Georgia,serif;margin-bottom:14px}
 #intro p{color:#a19e95;max-width:520px;margin:0 auto 22px;font:17px/1.5 Georgia,serif}
@@ -230,3 +242,13 @@ html.rec .hud,html.rec #emoteBox,html.rec #powerBtn,html.rec #jumpBtn,html.rec #
 .rotta-mappa{display:block;width:100%;height:auto;margin:0 0 14px;border:1px solid #536a81;border-radius:8px}
 .rotta-scelte{grid-template-columns:1fr}
 .rotta-scelte button:disabled{opacity:.55;cursor:default}
+
+#viaggioBtn{min-height:44px;max-width:min(252px,58vw);padding:8px 12px;border-color:#967744;border-radius:10px;text-align:left;background:rgba(21,18,37,.9)}
+#viaggioBtn:hover{border-color:#f5c56b}
+#viaggioBtn span{display:grid;gap:4px}
+#viaggioBtn small{color:#f5c56b;font-size:12px}
+#viaggioBtn strong{font-size:14px;line-height:1.2;color:#fff4d9}
+#card .jmission{margin:0 0 14px;border:1px solid #735b42;background:#242036}
+#card .jmission h3{margin:0 0 6px;font-size:19px;color:#f5dc9b}
+#card .jmission p{margin:6px 0 0}
+#card .jmission button{margin-top:12px}

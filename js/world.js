@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612041526';
-import { h, wrapText } from './util.js?v=202612041526';
-import { Avatar } from './avatars.js?v=202612041526';
-import { drawRune } from './secrets.js?v=202612041526';
+import { AVATARS } from './config.js?v=202612041540';
+import { h, wrapText } from './util.js?v=202612041540';
+import { Avatar } from './avatars.js?v=202612041540';
+import { drawRune } from './secrets.js?v=202612041540';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -107,13 +107,23 @@ export function buildWorld(scene, data, hooks) {
   const npcs = [];
   function npc(kind, x, z, yaw, opts = {}) {
     const av = new Avatar(kind, '#ffffff', null);
-    av.g.position.set(x, opts.y || 0, z); av.g.rotation.y = yaw; opts.parent.add(av.g);
+    av.g.position.set(x, opts.y || 0, z); av.g.rotation.y = yaw; av.homeYaw = yaw; opts.parent.add(av.g);
     if (opts.seated) av.setSeated(opts.seated);
     av.lines = opts.lines || null; av.nextSay = 0;
     npcs.push(av); return av;
   }
   // chi passa vicino riceve il saluto (solo frasi del libro approvate da Nicola)
-  animated.push((t, dt, ctx) => { for (const a of npcs) { if (!a.g.parent?.visible) continue; a.update(dt, 0, t);
+  animated.push((t, dt, ctx) => { for (const a of npcs) {
+    if (!a.g.parent?.visible) continue;
+    const dx = (ctx?.me?.x ?? Infinity) - a.g.position.x, dz = (ctx?.me?.z ?? Infinity) - a.g.position.z;
+    const nearby = dx * dx + dz * dz < 6.25;
+    const facing = nearby && dx * dx + dz * dz > 0.04;
+    const wanted = facing ? Math.atan2(-dx, -dz) : a.homeYaw;
+    const turn = wanted - a.g.rotation.y;
+    if (!a.seated) a.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 4));
+    const look = wanted - a.homeYaw;
+    a.lookOverride = a.seated && facing ? Math.max(-0.45, Math.min(0.45, Math.atan2(Math.sin(look), Math.cos(look)))) : null;
+    a.update(dt, 0, t);
     if (a.lines && ctx?.me && t > a.nextSay && Math.hypot(a.g.position.x - ctx.me.x, a.g.position.z - ctx.me.z) < 3.2) { a.say(a.lines[Math.floor(Math.random() * a.lines.length)], 6500, { maxLines: 5 }); a.nextSay = t + 45; } } });
 
   const gM = new THREE.Group(), gG = new THREE.Group(), gL = new THREE.Group();
@@ -362,17 +372,30 @@ export function buildWorld(scene, data, hooks) {
     buoy.rotation.z = Math.PI / 2;
   }
   add({ id: 'tonino', name: 'Il vecchio Tonino', pos: [-2.9, 0.9, 13.4], radius: 2.3, markerY: 2.3, desc: 'Rammenda le reti al sole.',
-    open: () => [h('h2', {}, 'Il vecchio Tonino'),
+    open: () => { hooks.parlaTonino?.(); return [h('h2', {}, 'Il vecchio Tonino'),
       h('p', {}, 'Rammenda le reti al sole e canticchia un motivo senza parole, sempre lo stesso, che nessuno gli ha mai sentito finire.'),
       h('p', { class: 'quote' }, '«Buona marea», dice senza alzare la testa.'),
       h('p', {}, 'È il saluto dei vecchi di Marechiaro, quello che si dice a chiunque prenda il mare. Nessuno sa più da dove venga.'),
       h('p', { class: 'quote' }, '«E girate al largo dalla Secca.»'),
-      h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => hooks.rotta() }, 'Traccia la rotta'))] });
+      h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => hooks.rotta() }, 'Traccia la rotta'))]; } });
   // il forno di Donna Rosa
   box(7, 4.2, 4, white, -8.5, 2.1, 21.2, gM); box(1.4, 2.2, 0.06, lam(0x5a3a22), -8.5, 1.1, 19.17, gM);
   box(1.6, 0.9, 0.05, glow(0xffc070), -6.2, 1.6, 19.17, gM); sign(2.6, 0.7, plaque('FORNO', ['di Donna Rosa'], 400, 140, '#7a4a22', 'rgba(250,244,230,.97)'), -8.5, 2.9, 19.14, 0, gM);
   add({ id: 'forno', name: 'Il forno di Donna Rosa', pos: [-8.5, 1.2, 18.6], radius: 2.2, markerY: 2.6, desc: 'Profumo di pane.',
     open: () => [h('h2', {}, 'Marechiaro'), h('p', {}, 'A Marechiaro, ad agosto, il mare brilla così forte che bisogna guardarlo con gli occhi socchiusi. Le case bianche salgono la collina a gradini, e l\'aria sa di sale, di alghe e del pane appena sfornato da Donna Rosa.')] });
+  // L'insegna del forno e gli oggetti sulla soglia aiutano a riconoscerlo dalla banchina.
+  const bakeryX = -8.45, bakeryZ = 18.9;
+  for (const [x, width] of [[bakeryX - 1.2, 0.66], [bakeryX + 1.2, 0.52]]) {
+    box(width, 0.34, 0.43, 0x9b6946, x, 0.17, bakeryZ, gM);
+    box(width + 0.06, 0.07, 0.48, 0xcc9965, x, 0.34, bakeryZ, gM);
+    for (let i = 0; i < 3; i++) {
+      const loaf = mesh(new THREE.CapsuleGeometry(0.075, 0.105, 4, 8), lam(i % 2 ? 0xb77b37 : 0xd79c56), x - 0.17 + i * 0.16, 0.44, bakeryZ, gM);
+      loaf.rotation.x = Math.PI / 2; loaf.rotation.y = (i - 1) * 0.2;
+    }
+  }
+  const pierSign = plaque('MOLO', ['Barche e partenza per mare'], 384, 160, '#f4dfae', '#403027');
+  box(0.085, 1.12, 0.085, 0x6c4a32, 1.32, 0.56, 13.18, gM);
+  sign(0.88, 0.38, pierSign, 1.32, 1.12, 13.235, 0, gM);
   // la fontana: partenza della gara al molo
   mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.6, 12), lam(0xd8ccb4), -6, 0.3, 15.6, gM); mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.05, 12), lam(0x5aa8d8), -6, 0.58, 15.6, gM);
   mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.0, 8), lam(0xd8ccb4), -6, 0.95, 15.6, gM); solidR(-6, 15.6, 1.0);
@@ -430,7 +453,9 @@ export function buildWorld(scene, data, hooks) {
     // la costa che continua, con il promontorio a nord
     for (const [x, z, w, hh] of [[-70, 30, 50, 22], [70, 24, 60, 18], [-110, 60, 40, 30]]) box(w, hh, 14, lam(0x6e665e), GX + x, hh / 2 - 2, z, gG);
     // dentro la grotta il sole e il cielo non arrivano
-    animated.push((t, dt, ctx) => { if (!gG.visible || !ctx?.me) return; const out = ctx.me.z > 14.2; sunG.intensity = out ? 2.2 : 0; fillG.intensity = out ? 0.9 : 0; skyG.visible = seaG.visible = out; });
+    animated.push((t, dt, ctx) => { if (!gG.visible || !ctx?.me) return; const daylight = THREE.MathUtils.smoothstep(ctx.me.z, 7.4, 17.8);
+      sunG.intensity = 2.2 * daylight; fillG.intensity = 0.9 * daylight;
+      skyG.visible = seaG.visible = ctx.me.z > 13.4; });
   }
   // scogliera esterna, con l'apertura bassa e nera
   const cliff = lam(0x7a7066), cliffDark = lam(0x655c52);
@@ -485,11 +510,15 @@ export function buildWorld(scene, data, hooks) {
     open: () => [h('h2', {}, 'Le rune azzurre'),
       h('p', {}, 'Non sono graffiti. È una scrittura antica, e brilla di una luce azzurra che non viene dalla torcia.'),
       h('p', {}, 'Giulia li ha già visti: in un libro nella biblioteca del nonno. Sono rune, la scrittura degli antichi popoli del mare. Le copia sul quaderno, segno per segno.'),
-      h('p', { class: 'quote' }, '«Il passaggio si apre a coloro che portano i quattro doni.»')] });
+      h('p', { class: 'quote' }, '«Il passaggio si apre a coloro che portano i quattro doni.»'),
+      h('p', {}, 'Dalla parete opposta arriva un filo d’aria fresca. Segui la parete verso il fondo del tunnel.')] });
   add({ id: 's-silenzio', name: 'Il silenzio', pos: [GX, 0.6, 7.2], radius: 0.8, hidden: true, secret: 'silenzio', proximity: 1.3, markerY: 1.6, desc: 'Troppo silenzioso.',
     use: () => hooks.toast('🤫 Non si sente cadere nemmeno una goccia. In tutte le grotte che conosci, il mare si sente sempre. Qui no.') });
   // la fessura, e la caverna di sale che brilla
   box(1, 3, 3.8, tunnelWall, GX - 1.05, 1.5, 2.5, gG); box(1, 3, 3.8, tunnelWall, GX + 1.05, 1.5, 2.5, gG); box(3, 1, 3.8, tunnelWall, GX, 2.7, 2.5, gG);
+  add({ id: 'fessura', name: 'La fessura nella roccia', pos: [GX, 0.85, 3.9], radius: 1.15, markerY: 1.65,
+    desc: 'Un filo d’aria fresca viene da qui.',
+    use: () => hooks.toast('La fessura è stretta. Prosegui diritto, uno alla volta.') });
   const CZ = -12.5;
   mesh(new THREE.CylinderGeometry(16, 16, 0.3, 28), lam(0x3a3a46), GX, -0.16, CZ, gG);
   // pareti di cristalli di sale (InstancedMesh)
@@ -971,13 +1000,18 @@ export function buildWorld(scene, data, hooks) {
 
   // ---------- regioni ----------
   function setRegion(region, z) {
-    gM.visible = region === 'M' || (region === 'G' && z > 12 && z < 60);
+    gM.visible = region === 'M';
     gG.visible = region === 'G';
     gL.visible = region === 'L';
   }
   function fogFor(zona, z) {
-    if (zona === 'marechiaro' || zona === 'scogli' || (zona === 'grotta' && z > 15.5)) return { c: 0xcfe4f4, near: 60, far: 320 };
-    if (zona === 'grotta' || zona === 'lago' || zona === 'sala') return { c: 0x05070e, near: 5, far: zona === 'grotta' ? 22 : 42 };
+    if (zona === 'marechiaro' || zona === 'scogli') return { c: 0xcfe4f4, near: 60, far: 320 };
+    if (zona === 'grotta') {
+      const t = THREE.MathUtils.smoothstep(z, 8.5, 17.5);
+      const c = _c.setHex(0x05070e).lerp(_a.setHex(0xcfe4f4), t).getHex();
+      return { c, near: 5 + t * 55, far: 22 + t * 298 };
+    }
+    if (zona === 'lago' || zona === 'sala') return { c: 0x05070e, near: 5, far: 42 };
     // durante la marea di luce il cielo di Luminos si scalda verso l'oro
     const st = tideState(), glowK = st.on ? Math.sin(st.t / 9 * Math.PI) : 0;
     return { c: FOG_L_NIGHT.clone().lerp(FOG_L_DAY, 1 - night).lerp(TIDE_GOLD, glowK * 0.6).getHex(), near: 45, far: 300 };
@@ -987,7 +1021,7 @@ export function buildWorld(scene, data, hooks) {
     objects, solids, animated, areas: AREAS,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
-      grotta: { x: GX, z: 19.5, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
+      grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
     },
     marcoBoat, dolphins, stones, sea, CAMMINI, apertura,
     // attrezzi per costruire le attività e i nuovi luoghi negli altri moduli

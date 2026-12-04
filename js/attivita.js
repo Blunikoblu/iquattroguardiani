@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612041526';
-import { tideState, zoneOf } from './world.js?v=202612041526';
-import { RUNE_CACCIA } from './rune.js?v=202612041526';
-import { drawRune } from './secrets.js?v=202612041526';
-import { testo } from './testi.js?v=202612041526';
-import { AVATARS } from './config.js?v=202612041526';
+import { h } from './util.js?v=202612041540';
+import { tideState, zoneOf } from './world.js?v=202612041540';
+import { RUNE_CACCIA } from './rune.js?v=202612041540';
+import { drawRune } from './secrets.js?v=202612041540';
+import { testo } from './testi.js?v=202612041540';
+import { AVATARS } from './config.js?v=202612041540';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -378,6 +378,54 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   }
   powers.spot({ id: 'rune-tunnel', x: GX + 0.6, z: 10.2, r: 3.5, who: ['giulia'], act: (g, local) => { if (!local) return false; hooks.toast(testo('tunnel-giulia') ? testo('tunnel-giulia') + ' ' + testo('tunnel-g') : testo('tunnel-g')); return true; } });
   animated.push((t) => { if (!gG.visible) return; pillars.forEach(p => { p.face.material.color.setScalar(p.lit === 2 ? 3 + Math.sin(t * 3) : p.lit ? 2.6 : 0.9); }); });
+
+  // L'iscrizione resta leggibile abbastanza a lungo per cambiare Guardiano.
+  const incX = GX + 7.6, incZ = CZ + 3.9;
+  const inc = new THREE.Group();
+  inc.position.set(incX, 0, incZ); inc.rotation.y = -0.5; gG.add(inc);
+  const inscribedSlab = mesh(new THREE.DodecahedronGeometry(0.82, 0), lam(0x626273), 0, 0.62, 0, inc);
+  inscribedSlab.scale.set(1.05, 0.90, 0.45); solidR(incX, incZ, 0.62);
+  const incTex = canvasTex(128, 128, g => {
+    g.clearRect(0, 0, 128, 128);
+    drawRune(g, 'luce', 13, 30, 43, '#fff0bd', 5);
+    drawRune(g, 'roccia', 72, 30, 43, '#fff0bd', 5);
+  });
+  const incSign = sign(1.1, 0.75, incTex, 0, 0.93, 0.37, 0, inc);
+  incSign.material.depthWrite = false; incSign.material.color.setScalar(2.2); incSign.visible = false;
+  const incGlow = halo(0xffe6a3, 1.8, 0, 0.91, 0.38, inc, 0.4); incGlow.visible = false;
+  let litUntil = 0;
+  add({ id: 'iscrizione-sale', name: 'La lastra velata di sale', pos: [incX, 0.7, incZ], radius: 2.4, markerY: 1.75, desc: 'Un segno si intravede sotto il sale.',
+    open: () => [h('h2', {}, 'L’iscrizione nel sale'),
+      h('p', {}, diario.hasBadge('iscrizione') ? 'Hai già decifrato l’iscrizione e segnato la scoperta nel taccuino.'
+        : now() < litUntil ? 'Ora i segni sono visibili. Giulia può leggerli con il dono della Memoria.'
+        : 'Il sale nasconde una scritta. Dopo aver preso una pietra, illuminala con Sophia e leggila con Giulia. Puoi cambiare Guardiano dal Menu o farti aiutare.')] });
+  powers.spot({ id: 'iscrizione-sale', x: incX, z: incZ, r: 3.3, who: ['sophia', 'giulia'], shared: true,
+    act(g, local) {
+      if (!diario.hasBadge('pietra')) {
+        if (local) hooks.toast('Prima scegli una delle quattro pietre sul lago.');
+        return false;
+      }
+      if (g === 'sophia') {
+        litUntil = now() + 120;
+        if (local || near(incX, incZ, 7)) hooks.toast('Nel sale affiorano due segni. Ora Giulia può leggerli.');
+        return true;
+      }
+      if (now() >= litUntil) {
+        if (local) hooks.toast('Le incisioni sono coperte dal sale. Prima serve la luce di Sophia.');
+        return false;
+      }
+      if (local || near(incX, incZ, 7)) {
+        if (diario.badge('iscrizione')) hooks.toast('Le rune indicano il lago e il varco di luce. Hai lasciato un appunto nel taccuino.');
+      }
+      return true;
+    },
+    hint: () => 'Qui servono la Luce di Sophia e la Memoria di Giulia.',
+  });
+  animated.push(t => {
+    if (!gG.visible) return;
+    incSign.visible = incGlow.visible = now() < litUntil || diario.hasBadge('iscrizione');
+    if (incSign.visible) incGlow.material.opacity = 0.32 + Math.sin(t * 1.7) * 0.10;
+  });
 
   // ---------------------------------------------------------------- la porta invisibile: quattro doni insieme
   // Marco riempie la vasca, Luca manda il granchio nella fessura, Giulia legge la runa, e solo alla fine Sophia illumina il simbolo.
