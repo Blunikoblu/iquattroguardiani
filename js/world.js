@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202611222345';
-import { h, wrapText } from './util.js?v=202611222345';
-import { Avatar } from './avatars.js?v=202611222345';
-import { drawRune } from './secrets.js?v=202611222345';
+import { AVATARS } from './config.js?v=202612041922';
+import { h, wrapText } from './util.js?v=202612041922';
+import { Avatar } from './avatars.js?v=202612041922';
+import { drawRune } from './secrets.js?v=202612041922';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -89,6 +89,7 @@ export function buildWorld(scene, data, hooks) {
   }
 
   const objects = [], solids = [], animated = [];
+  const areas = AREAS.map(a => ({ ...a }));
   const solid = (x, z, w, d) => solids.push({ x, z, w, d });
   const solidR = (x, z, r) => solids.push({ x, z, r });
   // bordo invisibile di un'isola ellittica: tanti piccoli ostacoli in cerchio, con varchi dove arrivano i ponti
@@ -107,13 +108,23 @@ export function buildWorld(scene, data, hooks) {
   const npcs = [];
   function npc(kind, x, z, yaw, opts = {}) {
     const av = new Avatar(kind, '#ffffff', null);
-    av.g.position.set(x, opts.y || 0, z); av.g.rotation.y = yaw; opts.parent.add(av.g);
-    if (opts.seated) av.setSeated(true);
+    av.g.position.set(x, opts.y || 0, z); av.g.rotation.y = yaw; av.homeYaw = yaw; opts.parent.add(av.g);
+    if (opts.seated) av.setSeated(opts.seated);
     av.lines = opts.lines || null; av.nextSay = 0;
     npcs.push(av); return av;
   }
   // chi passa vicino riceve il saluto (solo frasi del libro approvate da Nicola)
-  animated.push((t, dt, ctx) => { for (const a of npcs) { if (!a.g.parent?.visible) continue; a.update(dt, 0, t);
+  animated.push((t, dt, ctx) => { for (const a of npcs) {
+    if (!a.g.parent?.visible) continue;
+    const dx = (ctx?.me?.x ?? Infinity) - a.g.position.x, dz = (ctx?.me?.z ?? Infinity) - a.g.position.z;
+    const nearby = dx * dx + dz * dz < 6.25;
+    const facing = nearby && dx * dx + dz * dz > 0.04;
+    const wanted = facing ? Math.atan2(-dx, -dz) : a.homeYaw;
+    const turn = wanted - a.g.rotation.y;
+    if (!a.seated) a.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 4));
+    const look = wanted - a.homeYaw;
+    a.lookOverride = a.seated && facing ? Math.max(-0.45, Math.min(0.45, Math.atan2(Math.sin(look), Math.cos(look)))) : null;
+    a.update(dt, 0, t);
     if (a.lines && ctx?.me && t > a.nextSay && Math.hypot(a.g.position.x - ctx.me.x, a.g.position.z - ctx.me.z) < 3.2) { a.say(a.lines[Math.floor(Math.random() * a.lines.length)], 6500, { maxLines: 5 }); a.nextSay = t + 45; } } });
 
   const gM = new THREE.Group(), gG = new THREE.Group(), gL = new THREE.Group();
@@ -136,7 +147,15 @@ export function buildWorld(scene, data, hooks) {
   }
   // il mare (onde sui vertici, ombreggiatura piatta)
   const seaGeo = new THREE.PlaneGeometry(700, 360, 70, 36); seaGeo.rotateX(-Math.PI / 2);
-  const sea = mesh(seaGeo, new THREE.MeshLambertMaterial({ color: 0x1f7ab8, emissive: 0x0a3050, flatShading: true }), 100, -0.45, -60, gM); sea.userData.noShadow = true;
+  const seaColor = new THREE.Color(), shoreBlue = new THREE.Color(0x54adaa), deepBlue = new THREE.Color(0x24649b);
+  const seaColors = new Float32Array(seaGeo.attributes.position.count * 3);
+  for (let i = 0; i < seaGeo.attributes.position.count; i++) {
+    const z = seaGeo.attributes.position.getZ(i) - 60;
+    const shallow = THREE.MathUtils.smoothstep(z, -62, 10);
+    seaColor.copy(deepBlue).lerp(shoreBlue, shallow).toArray(seaColors, i * 3);
+  }
+  seaGeo.setAttribute('color', new THREE.BufferAttribute(seaColors, 3));
+  const sea = mesh(seaGeo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0a3050, flatShading: true }), 100, -0.45, -60, gM); sea.userData.noShadow = true;
   const seaP = seaGeo.attributes.position, seaBase = Float32Array.from(seaP.array); let seaAcc = 0;
   animated.push((t, dt) => {
     if (!gM.visible || !sea.visible) return; seaAcc += dt; if (seaAcc < 1 / 25) return; seaAcc = 0;
@@ -144,7 +163,22 @@ export function buildWorld(scene, data, hooks) {
     seaP.needsUpdate = true;
   });
   // banchina di pietra, il sentiero che sale e la collina con le case bianche a gradini
-  const quayTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#c9bca4'; g.fillRect(0, 0, w, hh); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = ['#d3c6ad', '#c2b499', '#d9cdb6', '#bfb095'][(x * 3 + y * 5) % 4]; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 32 + 1, 30, 30); } });
+  const quayTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#877e76'; g.fillRect(0, 0, w, h);
+    const colors = ['#d3c7b3', '#bea88d', '#c4b8a9', '#ddd1be', '#ab9b88'];
+    for (let row = 0; row < 8; row++) for (let col = -1; col < 8; col++) {
+      const x = col * 32 + row % 2 * 16, y = row * 32;
+      g.fillStyle = colors[((col + 1) * 13 + row * 7) % colors.length];
+      g.fillRect(x + 1, y + 1, 30, 30);
+      g.fillStyle = '#f9ead249'; g.fillRect(x + 2, y + 2, 28, 1);
+      g.fillStyle = '#544d4935'; g.fillRect(x + 2, y + 29, 28, 1);
+      for (let i = 0; i < 13; i++) {
+        const px = (i * 13 + col * col * 5 + row * 7) % 28;
+        const py = (i * 19 + col * col * 3 + row * 11) % 28;
+        g.fillStyle = i % 2 ? '#6d665835' : '#f5ead948'; g.fillRect(x + 2 + px, y + 2 + py, i % 3 + 1, 1);
+      }
+    }
+  });
   quayTex.wrapS = quayTex.wrapT = THREE.RepeatWrapping; quayTex.repeat.set(10, 3);
   mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
   const hillMat = lam(0x9a8f62);
@@ -250,20 +284,69 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 9; i++) { const b = mesh(gullGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), 0, 0, 0, gM); gulls.push({ b, r: rnd(6, 20), s: rnd(0, 6), y: rnd(7, 14), v: rnd(0.15, 0.35), cx: rnd(-15, 15), cz: rnd(-10, 6) }); }
   animated.push(t => { if (!gM.visible) return; for (const o of gulls) { const a = t * o.v + o.s; o.b.position.set(o.cx + Math.cos(a) * o.r, o.y + Math.sin(t * 1.3 + o.s) * 0.4, o.cz + Math.sin(a) * o.r); o.b.rotation.y = -a; o.b.scale.y = 1 + Math.sin(t * 6 + o.s) * 0.5; } });
   // il molo di legno, con i pali
-  const planks = canvasTex(128, 512, (g, w, hh) => { for (let i = 0; i < 32; i++) { g.fillStyle = i % 2 ? '#9a7450' : '#8a6644'; g.fillRect(0, i * 16, w, 15); g.fillStyle = '#5a4128'; g.fillRect(0, i * 16 + 15, w, 1); } });
+  const planks = canvasTex(256, 512, (g, w, hh) => {
+    const tones = ['#a88462', '#967352', '#b08c6b', '#a17a55', '#937051'];
+    for (let y = 0; y < hh; y += 16) {
+      const row = y / 16;
+      g.fillStyle = tones[(row * 7) % tones.length]; g.fillRect(0, y, w, 16);
+      g.fillStyle = '#533c2a'; g.fillRect(0, y + 15, w, 1);
+      g.fillStyle = 'rgba(255,230,184,.23)'; g.fillRect(0, y + 1, w, 1);
+      for (let i = 0; i < 7; i++) {
+        const x = (row * 43 + i * 59) % w, yy = y + 3 + (row * 3 + i * 5) % 10;
+        g.strokeStyle = i % 2 ? 'rgba(83,60,42,.20)' : 'rgba(255,228,190,.18)';
+        g.beginPath(); g.moveTo(x, yy); g.quadraticCurveTo(x + 33, yy + (i % 3) - 1, x + 70, yy); g.stroke();
+      }
+      g.fillStyle = '#594c40';
+      for (const x of [9, w - 9]) { g.beginPath(); g.arc(x, y + 7, 1.4, 0, Math.PI * 2); g.fill(); }
+    }
+  });
   mesh(new THREE.BoxGeometry(3.2, 0.25, 12.8), new THREE.MeshLambertMaterial({ map: planks }), 0, -0.12, 6.3, gM);
   for (let z = 0.2; z < 12.5; z += 2.05) for (const x of [-1.5, 1.5]) mesh(new THREE.CylinderGeometry(0.13, 0.13, 2.2, 6), lam(0x5a4128), x, 0.0, z, gM);
   // il palo in fondo al molo: il traguardo delle gare di Sophia
   const palo = mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.6, 7), lam(0x6a4a2c), 1.35, 0.55, 0.35, gM); solidR(1.35, 0.35, 0.2);
-  // reti stese e barche
-  for (const [x, z] of [[-8, 13], [9.5, 13.2]]) { const n = mesh(new THREE.IcosahedronGeometry(0.8, 1), lam(0x7a8a6a), x, 0.2, z, gM); n.scale.set(1.4, 0.35, 1); solidR(x, z, 1); }
+  // Reti piegate sulla banchina e barche con fasciame, bordo e panche.
+  for (const [x, z] of [[-8, 13], [9.5, 13.2]]) {
+    const n = mesh(new THREE.IcosahedronGeometry(0.8, 1), lam(0x7a8a6a), x, 0.2, z, gM);
+    n.scale.set(1.4, 0.35, 1); solidR(x, z, 1);
+  }
   const boats = [];
+  const hullOutline = [
+    [0, -2.55], [0.45, -1.88], [0.69, -1.12], [0.76, 0.28], [0.65, 1.42], [0.40, 1.79],
+    [-0.40, 1.79], [-0.65, 1.42], [-0.76, 0.28], [-0.69, -1.12], [-0.45, -1.88],
+  ];
+  const hullPositions = [];
+  const hullBands = [[0.59, -0.07], [0.94, 0.30], [1, 0.45], [0.90, 0.45], [0.53, 0.12]];
+  for (let band = 0; band < hullBands.length - 1; band++) {
+    for (let i = 0; i < hullOutline.length; i++) {
+      const j = (i + 1) % hullOutline.length;
+      for (const [k, edge] of [[i, band], [j, band], [j, band + 1], [i, band], [j, band + 1], [i, band + 1]]) {
+        const [x, z] = hullOutline[k], [width, y] = hullBands[edge];
+        hullPositions.push(x * width, y + Math.max(0, -z - 1.65) * 0.17, z);
+      }
+    }
+  }
+  const hullGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(hullPositions, 3));
+  hullGeo.computeVertexNormals();
+  for (let i = 0; i < hullBands.length - 1; i++) hullGeo.addGroup(i * hullOutline.length * 6, hullOutline.length * 6, i);
+  const hullFloor = new THREE.ShapeGeometry(new THREE.Shape(hullOutline.map(([x, z]) => new THREE.Vector2(x * 0.56, -z)))).rotateX(-Math.PI / 2);
   function boat(x, z, col, ry, parent, lampara) {
     const g = new THREE.Group(); g.position.set(x, -0.3, z); g.rotation.y = ry; parent.add(g);
-    box(1.4, 0.5, 3.6, col, 0, 0.1, 0, g); box(1.1, 0.35, 3.0, 0xe8e0cf, 0, 0.3, 0, g); box(1.5, 0.1, 3.7, 0x6a4a2c, 0, 0.42, 0, g);
-    box(1.1, 0.06, 0.25, 0x6a4a2c, 0, 0.42, -0.5, g); box(1.1, 0.06, 0.25, 0x6a4a2c, 0, 0.42, 0.7, g);
-    const prow = mesh(new THREE.ConeGeometry(0.7, 1.1, 4), lam(col), 0, 0.1, -2.25, g); prow.rotation.set(-Math.PI / 2, Math.PI / 4, 0); prow.scale.set(1, 1, 0.45);
-    if (lampara) { box(0.05, 0.7, 0.05, 0x3a2a20, 0, 0.8, -1.7, g); box(0.4, 0.05, 0.05, 0x3a2a20, 0, 1.15, -1.7, g); mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 8), lam(0x8a8a80), 0.18, 1.0, -1.7, g); }
+    const painted = lam(col, { side: THREE.DoubleSide }), wood = lam(0x997552, { side: THREE.DoubleSide });
+    mesh(hullGeo, [painted, painted, wood, lam(0xceb492, { side: THREE.DoubleSide })], 0, 0, 0, g);
+    mesh(hullFloor, wood, 0, 0.13, 0, g);
+    for (const [zSeat, width] of [[-1.10, 1.17], [-0.16, 1.35], [0.76, 1.25]]) box(width, 0.08, 0.27, 0x7c583b, 0, 0.36, zSeat, g);
+    if (lampara) {
+      box(0.045, 0.7, 0.045, 0x3a2a20, 0, 0.77, -1.7, g);
+      box(0.34, 0.045, 0.045, 0x3a2a20, 0, 1.11, -1.7, g);
+      mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.20, 8), lam(0x62726a), 0.15, 0.98, -1.7, g);
+      mesh(new THREE.ConeGeometry(0.14, 0.11, 8), lam(0x4b4032), 0.15, 1.1, -1.7, g);
+      mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.045, 8), lam(0x4b4032), 0.15, 0.87, -1.7, g);
+      for (const side of [-1, 1]) {
+        const oar = new THREE.Group(); oar.position.set(side * 0.47, 0.46, 0.1); oar.rotation.y = side * 0.10; g.add(oar);
+        mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.45, 6), wood, 0, 0, 0, oar).rotation.x = Math.PI / 2;
+        box(0.17, 0.035, 0.43, 0xac835c, 0, 0, 0.86, oar);
+      }
+    }
     const b = { g, s: rnd(0, 6), y: -0.3 }; boats.push(b); return b;
   }
   const marcoBoat = boat(2.75, 3.2, 0xe8e4da, 0, gM, true);
@@ -277,19 +360,66 @@ export function buildWorld(scene, data, hooks) {
 
   // Tonino, che rammenda le reti seduto su una cassa
   box(0.7, 0.45, 0.6, 0x7a5a3a, -2.9, 0.22, 13.4, gM); solid(-2.9, 13.4, 1.6, 1.4);
-  npc('tonino', -2.9, 13.4, Math.PI * 0.85, { parent: gM, seated: true, lines: ['«Buona marea.»', '♪ … ♪'] });
-  const tNet = mesh(new THREE.IcosahedronGeometry(0.6, 1), lam(0x8a9a7a), -2.3, 0.15, 12.8, gM); tNet.scale.set(1.3, 0.3, 1);
+  const toninoYaw = -2.52;
+  npc('tonino', -2.9, 13.4, toninoYaw, { parent: gM, seated: 'repair', lines: ['«Buona marea.»', '♪ … ♪'] });
+  const fishingNet = new THREE.Group();
+  fishingNet.name = 'Rete di Tonino'; fishingNet.position.set(-2.9, 0, 13.4); fishingNet.rotation.y = toninoYaw;
+  gM.add(fishingNet);
+  // Maglia in corda, da sopra le ginocchia fino alla banchina, con bordo e galleggianti.
+  const columns = 12, rows = 9, cords = [];
+  function knot(i, j) {
+    const across = (i / columns - 0.5) * (1.35 + j / rows * 0.58);
+    const depth = j / rows;
+    return new THREE.Vector3(across, 0.035 + Math.pow(1 - depth, 1.65) * (0.63 - 0.34 * Math.abs(across)) + Math.sin(i * 0.9 + j) * 0.012, -0.46 - depth * 1.24);
+  }
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
+    if (i < columns) cords.push([knot(i, j), knot(i + 1, j + 1 <= rows ? j + 1 : j), j === rows ? 0.026 : 0.012]);
+    if (j < rows) cords.push([knot(i, j), knot(i > 0 ? i - 1 : i, j + 1), i === 0 || i === columns ? 0.023 : 0.012]);
+    if (j === 0 && i < columns) cords.push([knot(i, 0), knot(i + 1, 0), 0.030]);
+  }
+  const ropes = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lam(0xffffff), cords.length);
+  const ropeDummy = new THREE.Object3D(), ropeDirection = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const ropeColors = [0x38594b, 0x4c6855, 0x64806a, 0xb8996c].map(c => new THREE.Color(c));
+  cords.forEach(([a, b, radius], i) => {
+    ropeDirection.subVectors(b, a);
+    ropeDummy.position.copy(a).lerp(b, 0.5);
+    ropeDummy.scale.set(radius, ropeDirection.length(), radius);
+    ropeDummy.quaternion.setFromUnitVectors(up, ropeDirection.normalize());
+    ropeDummy.updateMatrix(); ropes.setMatrixAt(i, ropeDummy.matrix);
+    ropes.setColorAt(i, ropeColors[radius > 0.019 ? 3 : i % 3]);
+  });
+  fishingNet.add(ropes);
+  const buoyGeo = new THREE.CapsuleGeometry(0.048, 0.074, 4, 8);
+  for (let i = 0; i <= columns; i += 2) {
+    const p = knot(i, rows);
+    const buoy = mesh(buoyGeo, lam(i % 4 ? 0xad5a35 : 0xd4a45f), p.x, p.y + 0.045, p.z, fishingNet);
+    buoy.rotation.z = Math.PI / 2;
+  }
   add({ id: 'tonino', name: 'Il vecchio Tonino', pos: [-2.9, 0.9, 13.4], radius: 2.3, markerY: 2.3, desc: 'Rammenda le reti al sole.',
-    open: () => [h('h2', {}, 'Il vecchio Tonino'),
+    open: () => { hooks.parlaTonino?.(); return [h('h2', {}, 'Il vecchio Tonino'),
       h('p', {}, 'Rammenda le reti al sole e canticchia un motivo senza parole, sempre lo stesso, che nessuno gli ha mai sentito finire.'),
       h('p', { class: 'quote' }, '«Buona marea», dice senza alzare la testa.'),
       h('p', {}, 'È il saluto dei vecchi di Marechiaro, quello che si dice a chiunque prenda il mare. Nessuno sa più da dove venga.'),
-      h('p', { class: 'quote' }, '«E girate al largo dalla Secca.»')] });
+      h('p', { class: 'quote' }, '«E girate al largo dalla Secca.»'),
+      h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => hooks.rotta() }, 'Traccia la rotta'))]; } });
   // il forno di Donna Rosa
   box(7, 4.2, 4, white, -8.5, 2.1, 21.2, gM); box(1.4, 2.2, 0.06, lam(0x5a3a22), -8.5, 1.1, 19.17, gM);
   box(1.6, 0.9, 0.05, glow(0xffc070), -6.2, 1.6, 19.17, gM); sign(2.6, 0.7, plaque('FORNO', ['di Donna Rosa'], 400, 140, '#7a4a22', 'rgba(250,244,230,.97)'), -8.5, 2.9, 19.14, 0, gM);
   add({ id: 'forno', name: 'Il forno di Donna Rosa', pos: [-8.5, 1.2, 18.6], radius: 2.2, markerY: 2.6, desc: 'Profumo di pane.',
     open: () => [h('h2', {}, 'Marechiaro'), h('p', {}, 'A Marechiaro, ad agosto, il mare brilla così forte che bisogna guardarlo con gli occhi socchiusi. Le case bianche salgono la collina a gradini, e l\'aria sa di sale, di alghe e del pane appena sfornato da Donna Rosa.')] });
+  // L'insegna del forno e gli oggetti sulla soglia aiutano a riconoscerlo dalla banchina.
+  const bakeryX = -8.45, bakeryZ = 18.9;
+  for (const [x, width] of [[bakeryX - 1.2, 0.66], [bakeryX + 1.2, 0.52]]) {
+    box(width, 0.34, 0.43, 0x9b6946, x, 0.17, bakeryZ, gM);
+    box(width + 0.06, 0.07, 0.48, 0xcc9965, x, 0.34, bakeryZ, gM);
+    for (let i = 0; i < 3; i++) {
+      const loaf = mesh(new THREE.CapsuleGeometry(0.075, 0.105, 4, 8), lam(i % 2 ? 0xb77b37 : 0xd79c56), x - 0.17 + i * 0.16, 0.44, bakeryZ, gM);
+      loaf.rotation.x = Math.PI / 2; loaf.rotation.y = (i - 1) * 0.2;
+    }
+  }
+  const pierSign = plaque('MOLO', ['Barche e partenza per mare'], 384, 160, '#f4dfae', '#403027');
+  box(0.085, 1.12, 0.085, 0x6c4a32, 1.32, 0.56, 13.18, gM);
+  sign(0.88, 0.38, pierSign, 1.32, 1.12, 13.235, 0, gM);
   // la fontana: partenza della gara al molo
   mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.6, 12), lam(0xd8ccb4), -6, 0.3, 15.6, gM); mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.05, 12), lam(0x5aa8d8), -6, 0.58, 15.6, gM);
   mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.0, 8), lam(0xd8ccb4), -6, 0.95, 15.6, gM); solidR(-6, 15.6, 1.0);
@@ -347,16 +477,48 @@ export function buildWorld(scene, data, hooks) {
     // la costa che continua, con il promontorio a nord
     for (const [x, z, w, hh] of [[-70, 30, 50, 22], [70, 24, 60, 18], [-110, 60, 40, 30]]) box(w, hh, 14, lam(0x6e665e), GX + x, hh / 2 - 2, z, gG);
     // dentro la grotta il sole e il cielo non arrivano
-    animated.push((t, dt, ctx) => { if (!gG.visible || !ctx?.me) return; const out = ctx.me.z > 14.2; sunG.intensity = out ? 2.2 : 0; fillG.intensity = out ? 0.9 : 0; skyG.visible = seaG.visible = out; });
+    animated.push((t, dt, ctx) => { if (!gG.visible || !ctx?.me) return; const daylight = THREE.MathUtils.smoothstep(ctx.me.z, 7.4, 17.8);
+      sunG.intensity = 2.2 * daylight; fillG.intensity = 0.9 * daylight;
+      skyG.visible = seaG.visible = ctx.me.z > 13.4; });
   }
   // scogliera esterna, con l'apertura bassa e nera
   const cliff = lam(0x7a7066), cliffDark = lam(0x655c52);
   box(38.6, 26, 10, cliff, GX - 20.7, 12, 10, gG); box(38.6, 26, 10, cliff, GX + 20.7, 12, 10, gG); box(2.8, 22.6, 10, cliff, GX, 13.7, 10, gG); // la parete, con l'apertura bassa
   box(24, 3, 8, cliffDark, GX, -1, 19, gG); // lo scoglio dell'approdo
   for (let i = 0; i < 18; i++) { const r = mesh(new THREE.DodecahedronGeometry(srnd(0.8, 2), 0), cliffDark, GX + srnd(-12, 12), srnd(-0.3, 0.6), 22.5 + srnd(0, 3), gG); r.scale.y = 0.6; }
-  for (let i = 0; i < 14; i++) { const r = mesh(new THREE.DodecahedronGeometry(srnd(1.5, 3.5), 0), cliff, GX + srnd(-30, 30), srnd(2, 22), 15.4, gG); }
-  // alghe all'imboccatura
-  for (let x = -1.3; x <= 1.3; x += 0.3) { const l = srnd(0.25, 0.6); box(0.05, l, 0.03, lam(0x3a6a3a), GX + x, 2.4 - l / 2, 15.35, gG); }
+  // I banchi di roccia seguono la costa e lasciano libero il varco.
+  const rockGeometry = new THREE.DodecahedronGeometry(1, 0);
+  const rockMaterial = new THREE.MeshLambertMaterial({ flatShading: true });
+  const strata = new THREE.InstancedMesh(rockGeometry, rockMaterial, 92);
+  const rock = new THREE.Object3D();
+  const rockColors = [0x938776, 0x9e8e7c, 0x746e64, 0x645e55, 0x807564].map(color => new THREE.Color(color));
+  function placeRock(i, x, y, z, sx, sy, sz) {
+    rock.position.set(x, y, z); rock.rotation.set(0.12 * Math.sin(i), 0.35 * Math.cos(i * 2), 0.11);
+    rock.scale.set(sx, sy, sz); rock.updateMatrix();
+    strata.setMatrixAt(i, rock.matrix); strata.setColorAt(i, rockColors[i % rockColors.length]);
+  }
+  for (let i = 0; i < 92; i++) {
+    const row = Math.floor(i / 23), col = i % 23 - 11, side = col < 0 ? -1 : 1;
+    const x = GX + col * 3.25 + 0.32 * Math.sin(i * 7);
+    if (col === 0 && row === 0) continue;
+    const width = Math.abs(col) === 1 && row === 0 ? 1.55 : 2.45;
+    placeRock(i, x + (Math.abs(col) === 1 && row === 0 ? 0.4 * side : 0), 2.5 + row * 5.8, 15.1 + 0.5 * Math.sin(i * 13), width, 3.15, 1.5);
+  }
+  placeRock(11, GX, -20, 15, 0.01, 0.01, 0.01);
+  gG.add(strata);
+
+  // Alghe basse sulle rocce umide, disposte ai lati dell'ingresso.
+  const weedGeo = new THREE.PlaneGeometry(0.12, 1, 1, 4);
+  const weeds = [];
+  const weedMaterials = [0x3a583c, 0x4b6742, 0x354736].map(color => lam(color, { side: THREE.DoubleSide }));
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const height = 0.27 + (i % 5) * 0.09;
+    const blade = mesh(weedGeo, weedMaterials[i % 3], GX + side * (1.55 + (i % 7) * 0.10), 0.52 + height / 2, 15.75 + (i % 4) * 0.12, gG);
+    blade.scale.y = height; blade.rotation.y = i * 1.85;
+    weeds.push(blade);
+  }
+  animated.push(t => { if (gG.visible) weeds.forEach((blade, i) => { blade.rotation.z = Math.sin(t * 0.8 + i * 0.6) * 0.25; }); });
   // l'interno: buio, soffitto a vista solo nel tunnel
   const tunnelWall = lam(0x3a3634), salt = lam(0xcfd8e0);
   box(1, 3, 12.6, tunnelWall, GX - 1.8, 1.5, 10.1, gG); box(1, 3, 12.6, tunnelWall, GX + 1.8, 1.5, 10.1, gG); box(4.6, 1, 12.6, tunnelWall, GX, 2.9, 10.1, gG);
@@ -372,11 +534,15 @@ export function buildWorld(scene, data, hooks) {
     open: () => [h('h2', {}, 'Le rune azzurre'),
       h('p', {}, 'Non sono graffiti. È una scrittura antica, e brilla di una luce azzurra che non viene dalla torcia.'),
       h('p', {}, 'Giulia li ha già visti: in un libro nella biblioteca del nonno. Sono rune, la scrittura degli antichi popoli del mare. Le copia sul quaderno, segno per segno.'),
-      h('p', { class: 'quote' }, '«Il passaggio si apre a coloro che portano i quattro doni.»')] });
+      h('p', { class: 'quote' }, '«Il passaggio si apre a coloro che portano i quattro doni.»'),
+      h('p', {}, 'Dalla parete opposta arriva un filo d’aria fresca. Segui la parete verso il fondo del tunnel.')] });
   add({ id: 's-silenzio', name: 'Il silenzio', pos: [GX, 0.6, 7.2], radius: 0.8, hidden: true, secret: 'silenzio', proximity: 1.3, markerY: 1.6, desc: 'Troppo silenzioso.',
     use: () => hooks.toast('🤫 Non si sente cadere nemmeno una goccia. In tutte le grotte che conosci, il mare si sente sempre. Qui no.') });
   // la fessura, e la caverna di sale che brilla
   box(1, 3, 3.8, tunnelWall, GX - 1.05, 1.5, 2.5, gG); box(1, 3, 3.8, tunnelWall, GX + 1.05, 1.5, 2.5, gG); box(3, 1, 3.8, tunnelWall, GX, 2.7, 2.5, gG);
+  add({ id: 'fessura', name: 'La fessura nella roccia', pos: [GX, 0.85, 3.9], radius: 1.15, markerY: 1.65,
+    desc: 'Un filo d’aria fresca viene da qui.',
+    use: () => hooks.toast('La fessura è stretta. Prosegui diritto, uno alla volta.') });
   const CZ = -12.5;
   mesh(new THREE.CylinderGeometry(16, 16, 0.3, 28), lam(0x3a3a46), GX, -0.16, CZ, gG);
   // pareti di cristalli di sale (InstancedMesh)
@@ -389,7 +555,7 @@ export function buildWorld(scene, data, hooks) {
     // migliaia di piccoli cristalli: punti luminosi sulle pareti
     const sp = []; for (let i = 0; i < 900; i++) { const a = rnd(0, 6.28), r = rnd(14.6, 16.5); sp.push(GX + Math.cos(a) * r, rnd(0.3, 9), CZ + Math.sin(a) * r * 0.95); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xe8f4ff, size: 0.12, transparent: true, opacity: 0.9 })); gG.add(sparks);
+    const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ map: haloTex, color: 0xd7e9ff, size: 0.18, transparent: true, depthWrite: false, opacity: 0.85 })); gG.add(sparks);
     animated.push(t => { if (gG.visible) sparks.material.opacity = 0.65 + Math.sin(t * 2.3) * 0.25; });
   }
   // la volta, così alta che le torce non ci arrivano, con le stalattiti di sale
@@ -403,15 +569,36 @@ export function buildWorld(scene, data, hooks) {
       for (let k = 0; k < 6; k++) { const hh = srnd(0.8, 2.6) * (k ? 1 : 1.5), m = mesh(crG, crM[k === 0 && i % 3 === 0 ? 1 : 0], srnd(-0.6, 0.6), hh * 0.5, srnd(-0.6, 0.6), g); m.scale.set(srnd(0.18, 0.3), hh * 0.55, srnd(0.18, 0.3)); m.rotation.set(srnd(-0.45, 0.45), srnd(0, 3), srnd(-0.45, 0.45)); }
       solidR(x, z, 1.1); }
     // il lago è così limpido che si possono contare i sassi sul fondo
-    const pebG = new THREE.IcosahedronGeometry(1, 0), pebM = [lam(0x8a8f9a), lam(0x6a707c), lam(0xb0b4bc), lam(0x9a8a78)];
-    for (let i = 0; i < 160; i++) { const a = rnd(0, 6.28), r = Math.sqrt(rnd(0, 1)) * 10.6; const m = mesh(pebG, pebM[i % 4], GX + Math.cos(a) * r, -0.02, CZ + Math.sin(a) * r, gG); m.scale.set(rnd(0.08, 0.22), 0.05, rnd(0.08, 0.2)); m.rotation.y = rnd(0, 3); }
+    const pebbleColors = [0x8a8f9a, 0x6a707c, 0xb0b4bc, 0x9a8a78].map(c => new THREE.Color(c));
+    const pebbles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lam(0xffffff), 200);
+    const pebble = new THREE.Object3D();
+    for (let i = 0; i < pebbles.count; i++) {
+      const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0, 1)) * 10.6;
+      pebble.position.set(GX + Math.cos(a) * r, -0.02, CZ + Math.sin(a) * r);
+      pebble.scale.set(rnd(0.08, 0.22), rnd(0.04, 0.07), rnd(0.08, 0.20));
+      pebble.rotation.y = rnd(0, Math.PI);
+      pebble.updateMatrix(); pebbles.setMatrixAt(i, pebble.matrix);
+      pebbles.setColorAt(i, pebbleColors[i % pebbleColors.length]);
+    }
+    pebbles.userData.noShadow = true;
+    gG.add(pebbles);
   }
   add({ id: 's-sale', name: 'La parete che brilla', pos: [GX - 12.4, 1.4, CZ + 4], radius: 2.2, secret: 'sale', markerY: 2.4, desc: 'Sale che brilla di luce propria.',
     open: () => [h('h2', {}, 'Il lago di cristallo'), h('p', {}, 'Le pareti brillano: migliaia di piccoli cristalli, come il mare di notte quando ci passa sopra una lampara. Il soffitto è così alto che le torce non ci arrivano.'),
       h('p', {}, 'Giulia sfiora la parete e, per abitudine, si porta la punta del dito alla lingua, come fa con gli scogli.'), h('p', { class: 'quote' }, '«È sale. Sale che brilla di luce propria.»')] });
   // il lago, fermo e limpido: si cammina sull'acqua
-  const lake = mesh(new THREE.CircleGeometry(11, 40), new THREE.MeshLambertMaterial({ color: 0x5fb8e8, emissive: 0x1a4a6a, transparent: true, opacity: 0.85 }), GX, 0.02, CZ, gG); lake.rotation.x = -Math.PI / 2;
-  for (let i = 0; i < 40; i++) { const a = rnd(0, 6.28), r = rnd(2, 10.5); mesh(new THREE.DodecahedronGeometry(rnd(0.08, 0.25), 0), lam(0x8a8a96), GX + Math.cos(a) * r, -0.08, CZ + Math.sin(a) * r, gG); }
+  const lakeTex = canvasTex(256, 256, (g, w, hh) => {
+    const gradient = g.createRadialGradient(w / 2, hh / 2, 0, w / 2, hh / 2, w / 2);
+    gradient.addColorStop(0, 'rgba(58,125,170,.82)');
+    gradient.addColorStop(0.65, 'rgba(73,170,196,.67)');
+    gradient.addColorStop(0.94, 'rgba(134,211,217,.40)');
+    gradient.addColorStop(1, 'rgba(134,211,217,0)');
+    g.fillStyle = gradient; g.fillRect(0, 0, w, hh);
+  });
+  const lake = mesh(new THREE.CircleGeometry(11, 48), new THREE.MeshLambertMaterial({
+    map: lakeTex, emissive: 0x153b55, transparent: true, opacity: 0.72, depthWrite: false,
+  }), GX, 0.02, CZ, gG);
+  lake.rotation.x = -Math.PI / 2;
   const caveLight = new THREE.PointLight(0x9fd8ff, 14, 26, 1.3); caveLight.position.set(GX, 6, CZ); gG.add(caveLight);
   // l'isola, poco più grande di una barca, con le quattro pietre in cerchio
   mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.5, 9), lam(0x5a5450), GX, -0.2, CZ, gG);
@@ -458,10 +645,17 @@ export function buildWorld(scene, data, hooks) {
   const portal = mesh(new THREE.CircleGeometry(2.1, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ map: portalTex, transparent: true, opacity: 0, side: THREE.DoubleSide }), 0, 0, 0, archG);
   const archHalo = halo(0xfff0c8, 6, 0, 1.2, 0, archG, 0);
   archRing.visible = false;
-  let archOpen = false;
-  animated.push(t => { if (!gG.visible) return; const target = archOpen ? 1 : 0; portal.material.opacity += (target * 0.95 - portal.material.opacity) * 0.05; archHalo.material.opacity = portal.material.opacity * (0.45 + Math.sin(t * 2.4) * 0.15); archRing.visible = portal.material.opacity > 0.05; });
-  add({ id: 'arco', name: "L'arco di luce", pos: [GX, 1, CZ - 6], radius: 2.4, markerY: 2.8, desc: 'Il passaggio verso Luminos.',
-    use: () => { if (archOpen) hooks.travel('luminos'); else hooks.toast('L\'acqua è ferma. Prima prendi una delle quattro pietre.'); } });
+  const stoneCollected = () => hooks.hasStone?.() === true;
+  animated.push(t => {
+    if (!gG.visible) return;
+    if (!stoneCollected()) { portal.material.opacity = archHalo.material.opacity = 0; archRing.visible = false; return; }
+    portal.material.opacity += (0.95 - portal.material.opacity) * 0.05;
+    archHalo.material.opacity = portal.material.opacity * (0.45 + Math.sin(t * 2.4) * 0.15);
+    archRing.visible = portal.material.opacity > 0.05;
+  });
+  add({ id: 'arco', name: "L’arco di luce", pos: [GX, 1, CZ - 6], radius: 2.4, markerY: 2.8, desc: 'Il passaggio verso Luminos.',
+    enabled: stoneCollected,
+    use: () => { if (stoneCollected()) hooks.travel('luminos'); } });
   // la barca all'approdo, per tornare a Marechiaro
   boat(GX + 4.5, 23.6, 0xe8e4da, -0.6, gG, true);
   add({ id: 'barca-ritorno', name: 'La barca', pos: [GX + 3.6, 0.5, 21.6], radius: 2, markerY: 1.5, desc: 'Torna a Marechiaro.',
@@ -492,9 +686,15 @@ export function buildWorld(scene, data, hooks) {
     }
     skyLGeo.attributes.color.needsUpdate = true;
   }
-  const sunA = mesh(new THREE.CircleGeometry(7, 24), glow(0xf2f6ff, { fog: false }), LX + 20, 30, 260, gL), sunB = mesh(new THREE.CircleGeometry(9, 24), glow(0xffcc66, { fog: false }), LX + 60, 24, 255, gL);
-  sunA.lookAt(LX, 0, 0); sunB.lookAt(LX, 0, 0);
-  const sunHA = halo(0xe8eeff, 46, LX + 20, 30, 258, gL, 0.6), sunHB = halo(0xffc870, 56, LX + 60, 24, 253, gL, 0.6); sunHA.material.fog = sunHB.material.fog = false;
+  function makeSun(radius, color, haloColor, x, y, z) {
+    const disc = mesh(new THREE.CircleGeometry(radius, 36), glow(color, { fog: false, k: 3.8 }), x, y, z, gL);
+    disc.lookAt(LX + 30, 0, 2);
+    const aureole = halo(haloColor, radius * 6.3, x - 1, y, z, gL, 0.65);
+    aureole.material.fog = false;
+    return [disc, aureole];
+  }
+  const [sunA, sunHA] = makeSun(6.6, 0xeff4ff, 0xd8ddff, LX + 234, 44, -33);
+  const [sunB, sunHB] = makeSun(10, 0xffc578, 0xffaf55, LX + 243, 58, 18);
   // stelle e lampare (di notte): le lampare sono luci calde e immobili, basse sull'orizzonte
   const starG = new THREE.BufferGeometry(), sp = []; for (let i = 0; i < 420; i++) { const a = rnd(0, 6.28), e = rnd(0.15, 1.4); sp.push(LX + 40 + Math.cos(a) * Math.cos(e) * 280, Math.sin(e) * 280, Math.sin(a) * Math.cos(e) * 280); }
   starG.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
@@ -515,9 +715,23 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 16; i++) { const a = srnd(0, Math.PI * 2), r = srnd(70, 160), x = LX + 30 + Math.cos(a) * r, z = Math.sin(a) * r, y = srnd(-10, 30); farIsl.push(floatIsland(x, y, z, srnd(3, 9)).position); }
   for (let i = 0; i < farIsl.length - 1; i += 2) { const a = farIsl[i], b = farIsl[i + 1], d = a.distanceTo(b); if (d > 70) continue; const br = mesh(new THREE.BoxGeometry(0.6, 0.15, d), bridgeMat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, gL); br.lookAt(b); }
   animated.push(t => { if (!gL.visible) return; for (const f of floating) f.g.position.y = f.y + Math.sin(t * 0.4 + f.s) * 0.6; });
-  // mare di nubi, sotto
-  mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf0d8e8, fog: true }), LX, -40, 0, gL);
-  for (let i = 0; i < 40; i++) { const c = mesh(new THREE.IcosahedronGeometry(srnd(6, 14), 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), LX + srnd(-150, 200), -34 + srnd(-3, 4), srnd(-180, 180), gL); c.scale.y = 0.4; }
+  // Banchi di nubi sfaccettati in lontananza, raggruppati in un solo InstancedMesh.
+  mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe5cde4, fog: true }), LX, -45, 0, gL);
+  const clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), 120);
+  clouds.userData.noShadow = true;
+  const cloudColors = [0xf8e2e8, 0xded1ea, 0xffe6ce, 0xd3c6e1].map(hex => new THREE.Color(hex));
+  const puff = new THREE.Object3D();
+  for (let i = 0; i < 40; i++) {
+    const radius = srnd(6, 14), x = LX + srnd(-150, 200), y = -34 + srnd(-3, 4), z = srnd(-180, 180);
+    for (let j = 0; j < 3; j++) {
+      puff.position.set(x + (j - 1) * radius * 0.8, y + (j === 1 ? 1.4 : 0), z + (j - 1) * 3);
+      puff.scale.set(radius * (0.95 + j * 0.13), radius * (j === 1 ? 0.34 : 0.23), radius * 0.86);
+      puff.rotation.y = Math.sin(i + j) * 1.9; puff.updateMatrix();
+      clouds.setMatrixAt(i * 3 + j, puff.matrix);
+      clouds.setColorAt(i * 3 + j, cloudColors[(i + j) % cloudColors.length]);
+    }
+  }
+  gL.add(clouds);
 
   // --- la spiaggia di sale: granelli che brillano di luce propria ---
   const saltTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#f6f0e2'; g.fillRect(0, 0, w, hh); for (let i = 0; i < 1600; i++) { g.fillStyle = ['#fffaf0', '#efe6d2', '#fff4d8', '#e8e0cc'][i % 4]; g.fillRect(Math.random() * w, Math.random() * hh, 2, 2); } });
@@ -565,19 +779,23 @@ export function buildWorld(scene, data, hooks) {
   const tideMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const tide = mesh(new THREE.PlaneGeometry(6, 14), tideMat, LX - 18, 0.6, 2, gL); tide.rotation.y = Math.PI / 2;
   const tideFloor = mesh(new THREE.PlaneGeometry(1, 13).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), LX - 18, 0.05, 2, gL);
-  const NS = 400, saltP = new Float32Array(NS * 3);
-  for (let i = 0; i < NS; i++) { saltP[i * 3] = LX + rnd(-15, 15); saltP[i * 3 + 1] = 0.06; saltP[i * 3 + 2] = 2 + rnd(-6.5, 6.5); }
+  const saltPatches = [[-11, -1.6], [-8, 2.2], [-4.3, 4], [-0.5, 1.3], [3.8, 3.7], [8, 0.8], [11, -0.5]];
+  const saltGrains = saltPatches.flatMap(([x, z]) => Array.from({ length: 60 }, () => {
+    const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random());
+    return [LX + x + Math.cos(a) * r * 2, 0.035 + Math.random() * 0.045, z + Math.sin(a) * r * 1.05];
+  })).sort((a, b) => a[0] - b[0]);
+  const NS = saltGrains.length, saltP = Float32Array.from(saltGrains.flat());
   const newSalt = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(saltP, 3)), new THREE.PointsMaterial({ color: 0xffe08a, size: 0.14, transparent: true, opacity: 0 })); gL.add(newSalt);
-  let lastTide = false, tideFront = LX - 18;
-  animated.push((t, dt, ctx) => {
-    const st = tideState();
+  let lastTide = false, tideFront = LX - 18, localTide = null;
+  animated.push(() => {
+    const st = localTide ?? tideState();
     if (st.on) {
       const f = st.t / 9, front = LX - 18 + f * 34;
       tide.position.x = front; tideMat.opacity = Math.sin(f * Math.PI) * 0.55; tide.scale.y = 1 + Math.sin(f * Math.PI) * 0.4;
       tideFloor.position.x = (LX - 18 + front) / 2; tideFloor.scale.x = Math.max(0.01, front - (LX - 18)); tideFloor.material.opacity = Math.sin(f * Math.PI) * 0.35;
       tideFront = front; newSalt.material.opacity = 0.9;
-      if (!lastTide) hooks.tide?.();
-    } else { tideMat.opacity = 0; tideFloor.material.opacity = 0; newSalt.material.opacity = Math.max(0, 0.9 - (st.t - 9) / 60); }
+      if (!lastTide && !localTide) hooks.tide?.();
+    } else { tideMat.opacity = 0; tideFloor.material.opacity = 0; newSalt.material.opacity = st.t < 0 ? 0.18 + (st.t + 3) * 0.14 : Math.max(0, 0.9 - (st.t - 9) / 60); }
     // il sale nuovo compare solo dove la marea è già passata
     newSalt.geometry.setDrawRange(0, st.on ? Math.floor(NS * Math.min(1, (tideFront - (LX - 18)) / 34)) : NS);
     lastTide = st.on;
@@ -623,13 +841,24 @@ export function buildWorld(scene, data, hooks) {
 
   // --- i Giardini Sospesi: terrazze di cristallo a diverse altezze ---
   const GXL = LX + 39, GZ = 2.2;
-  const crystalTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#dcd4f0'; g.fillRect(0, 0, w, hh); for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) { g.fillStyle = ['#e6e0f6', '#d2c8ec', '#ece6fa', '#cfc4e8'][(i + k * 2) % 4]; g.fillRect(i * 43 + 1, k * 43 + 1, 41, 41); } });
+  const crystalTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#8989a9'; g.fillRect(0, 0, w, h);
+    const crystal = ['#bdc9df', '#cdd2e6', '#d2bed8', '#b5c5da', '#e4d7e5'];
+    const cell = w / 4;
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+      const x = col * cell, y = row * cell, ridge = cell * (0.41 + ((row * 3 + col) % 4) * 0.05);
+      g.fillStyle = crystal[(row * 7 + col * 3) % crystal.length]; g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+      g.fillStyle = '#ffffff52'; g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + cell - 2, y + 2); g.lineTo(x + ridge, y + cell - 2); g.closePath(); g.fill();
+      g.fillStyle = '#748bab4b'; g.beginPath(); g.moveTo(x + ridge, y + cell - 2); g.lineTo(x + cell - 2, y + 2); g.lineTo(x + cell - 2, y + cell - 2); g.closePath(); g.fill();
+      g.strokeStyle = '#fffaff60'; g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + ridge, y + 22); g.lineTo(x + ridge - 7, y + 40); g.lineTo(x + cell - 1, y + cell - 3); g.stroke();
+    }
+  });
   crystalTex.wrapS = crystalTex.wrapT = THREE.RepeatWrapping; crystalTex.repeat.set(3, 3);
   const terraceMat = new THREE.MeshLambertMaterial({ map: crystalTex, emissive: 0x3a3060 });
   mesh(new THREE.CylinderGeometry(12.5, 11, 1.2, 12).scale(1, 1, 0.9), terraceMat, GXL, -0.6, GZ, gL);
   mesh(new THREE.ConeGeometry(11, 18, 12).scale(1, 1, 0.9), islandUnder, GXL, -10, GZ, gL).rotation.x = Math.PI;
   const terraces = [];
-  for (const [dx, y, dz, r] of [[-15, 3.5, -8, 4], [14, 5, -6, 3.5], [-13, -2.5, 12, 3.2], [15, 2, 13, 4.2], [0, 9, -16, 3]]) {
+  for (const [dx, y, dz, r] of [[-15, 3.5, -8, 4], [16, 5, -12, 3.5], [-13, -2.5, 12, 3.2], [17, 3.5, 15, 3.5], [0, 9, -16, 3]]) {
     const g = new THREE.Group(); g.position.set(GXL + dx, y, GZ + dz); gL.add(g);
     mesh(new THREE.CylinderGeometry(r, r * 0.85, 0.5, 10), terraceMat, 0, 0, 0, g); mesh(new THREE.ConeGeometry(r * 0.8, r * 1.4, 10), islandUnder, 0, -r * 0.8, 0, g).rotation.x = Math.PI;
     for (let k = 0; k < 4; k++) { const a = k * 1.6; mesh(new THREE.OctahedronGeometry(0.15, 0), glow(0xbfe8ff), Math.cos(a) * r * 0.6, 0.35, Math.sin(a) * r * 0.6, g); }
@@ -638,7 +867,36 @@ export function buildWorld(scene, data, hooks) {
     const from = new THREE.Vector3(GXL + dx * 0.68, 0, GZ + dz * 0.68), to = g.position.clone(); const d = from.distanceTo(to);
     const b = mesh(new THREE.BoxGeometry(0.7, 0.08, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0c8).multiplyScalar(1.7), transparent: true, opacity: 0.45 }), (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2, gL); b.lookAt(to);
   }
-  edge(GXL, GZ, 12.0, 10.9, [Math.PI, -Math.PI / 2, Math.PI / 2]);
+  const gardenBranches = [
+    { id: 'uccelli', z: -3.2, color: 0xb9edba, visible: true },
+    { id: 'incisioni', z: 8, color: 0xe9d1ff, visible: false },
+  ];
+  for (const branch of gardenBranches) {
+    const { id, z, color } = branch;
+    const crossing = new THREE.Group();
+    crossing.name = 'Collegamento ' + id; gL.add(crossing); branch.crossing = crossing;
+    branch.area = { id: 'ponte-' + id, x0: GXL + 8.5, x1: GXL + 16.3, z0: z - 1.1, z1: z + 1.1, off: !branch.visible };
+    areas.push(branch.area, { id: 'terrazza-' + id, x0: GXL + 15.4, x1: GXL + 20.6, z0: z - 2.45, z1: z + 2.45 });
+    for (let i = 0; i < 10; i++) {
+      const tile = mesh(tileGeo, glow(color, { k: 1.35 }), GXL + 8.8 + i * 0.79, -0.035, z, crossing);
+      tile.rotation.y = Math.PI / 2; tile.scale.set(1.95, 1, 0.96);
+    }
+    crossing.visible = branch.visible;
+    mesh(new THREE.BoxGeometry(5.3, 0.54, 4.95), terraceMat, GXL + 18, -0.27, z, gL);
+    const under = mesh(new THREE.ConeGeometry(3.2, 5.6, 6), islandUnder, GXL + 18, -3.1, z, gL);
+    under.rotation.x = Math.PI;
+    const seat = mesh(new THREE.DodecahedronGeometry(0.52, 0), lam(0xbab5d2), GXL + 18.5, 0.29, z - 0.8, gL);
+    seat.scale.set(1.22, 0.62, 0.90); solidR(GXL + 18.5, z - 0.8, 0.48);
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const leaf = mesh(new THREE.OctahedronGeometry(0.17, 0), glow(color, { k: 1.65 }), GXL + 16.3 + i * 1.05, 0.13 + (i % 2) * 0.08, z + side * 2.18, gL);
+      leaf.scale.y = 1.8;
+    }
+  }
+  function revealGardenCrossing() {
+    const branch = gardenBranches[1];
+    branch.area.off = false; branch.crossing.visible = true;
+  }
+  edge(GXL, GZ, 12.0, 10.9, [Math.PI, -Math.PI / 2, Math.PI / 2, -0.52, 0.56]);
   animated.push(t => { if (!gL.visible) return; for (const o of terraces) o.g.position.y = o.y + Math.sin(t * 0.5 + o.s) * 0.25; });
   // fiori luminosi
   { const fl = []; for (let i = 0; i < 70; i++) { const a = rnd(0, 6.28), r = rnd(3, 10.5); const x = GXL + Math.cos(a) * r, z = GZ + Math.sin(a) * r * 0.9; fl.push([x, z]); }
@@ -659,7 +917,21 @@ export function buildWorld(scene, data, hooks) {
     for (let k = 1; k <= 5; k++) { const tl = mesh(new THREE.PlaneGeometry(0.12, 0.12), new THREE.MeshBasicMaterial({ color: [0xff6a8a, 0x5ab8ff, 0xffc84a, 0x7ad868][i % 4], side: THREE.DoubleSide }), 0, -k * 0.05, k * 0.32, g); tl.rotation.z = Math.PI / 4; }
     kites.push({ g, r: rnd(3, 7), s: rnd(0, 6), y: rnd(3.5, 6), v: rnd(0.25, 0.45) });
   }
-  animated.push(t => { if (!gL.visible) return; for (const o of kites) { const a = t * o.v + o.s; o.g.position.set(GXL + 3 + Math.cos(a) * o.r, o.y + Math.sin(t * 1.4 + o.s) * 0.5, GZ + 3 + Math.sin(a) * o.r); o.g.rotation.y = -a; o.g.children[0].scale.y = 1 + Math.sin(t * 7 + o.s) * 0.6; } });
+  let chiamata = null;
+  function callGardenBirds(x, z) { chiamata = { x, z, remaining: 9 }; }
+  animated.push((t, dt) => {
+    if (chiamata) { chiamata.remaining -= dt; if (chiamata.remaining <= 0) chiamata = null; }
+    if (!gL.visible) return;
+    const near = chiamata ? Math.min(1, (9 - chiamata.remaining) / 2.5, chiamata.remaining / 2) : 0;
+    for (const [i, o] of kites.entries()) {
+      const a = t * o.v + o.s, radius = THREE.MathUtils.lerp(o.r, 0.8 + i * 0.23, near);
+      const x = THREE.MathUtils.lerp(GXL + 3, chiamata?.x ?? GXL + 3, near);
+      const z = THREE.MathUtils.lerp(GZ + 3, chiamata?.z ?? GZ + 3, near);
+      const y = THREE.MathUtils.lerp(o.y, 1.65 + i * 0.15, near);
+      o.g.position.set(x + Math.cos(a) * radius, y + Math.sin(t * 1.4 + o.s) * 0.25, z + Math.sin(a) * radius);
+      o.g.rotation.y = -a; o.g.children[0].scale.y = 1 + Math.sin(t * 7 + o.s) * 0.6;
+    }
+  });
   add({ id: 's-aquiloni', name: 'Uccelli dalla coda lunga', pos: [GXL + 3, 0.8, GZ + 3], radius: 1.5, hidden: true, secret: 'aquiloni', proximity: 2.2, markerY: 2.5, desc: 'Code lunghe come aquiloni.',
     use: () => hooks.toast('🪁 Uno stormo di uccelli con la coda lunga come quella degli aquiloni. A Luca si sono posati sulle spalle e sulle braccia, senza che lui dicesse una parola.') });
   // i cerchi dei primi Guardiani: incisi nel cristallo, quasi cancellati, con quattro incavi come i punti di una bussola
@@ -798,7 +1070,7 @@ export function buildWorld(scene, data, hooks) {
     hemiL.color.setHSL(0.83, 0.6, 0.6 + k * 0.3);
     // i soli scendono uno dietro l'altro
     const set = p < 0.62 ? 0 : p < 0.75 ? (p - 0.62) / 0.13 : p < 0.92 ? 1 : 1 - (p - 0.92) / 0.08;
-    sunA.position.y = 30 - set * 46; sunB.position.y = 24 - Math.min(1, set * 1.15) * 46; sunHA.position.y = sunA.position.y; sunHB.position.y = sunB.position.y;
+    sunA.position.y = 44 - set * 62; sunB.position.y = 58 - Math.min(1, set * 1.15) * 76; sunHA.position.y = sunA.position.y; sunHB.position.y = sunB.position.y;
     stars.material.opacity = night * 0.95; lampare.material.opacity = night;
   });
   // la luce di Luminos (di notte resta un blu profondo: a Luminos il buio vero non arriva mai)
@@ -837,30 +1109,36 @@ export function buildWorld(scene, data, hooks) {
 
   // ---------- regioni ----------
   function setRegion(region, z) {
-    gM.visible = region === 'M' || (region === 'G' && z > 12 && z < 60);
+    gM.visible = region === 'M';
     gG.visible = region === 'G';
     gL.visible = region === 'L';
   }
   function fogFor(zona, z) {
-    if (zona === 'marechiaro' || zona === 'scogli' || (zona === 'grotta' && z > 15.5)) return { c: 0xcfe4f4, near: 60, far: 320 };
-    if (zona === 'grotta' || zona === 'lago' || zona === 'sala') return { c: 0x05070e, near: 5, far: zona === 'grotta' ? 22 : 42 };
+    if (zona === 'marechiaro' || zona === 'scogli') return { c: 0xcfe4f4, near: 60, far: 320 };
+    if (zona === 'grotta') {
+      const t = THREE.MathUtils.smoothstep(z, 8.5, 17.5);
+      const c = _c.setHex(0x05070e).lerp(_a.setHex(0xcfe4f4), t).getHex();
+      return { c, near: 5 + t * 55, far: 22 + t * 298 };
+    }
+    if (zona === 'lago' || zona === 'sala') return { c: 0x05070e, near: 5, far: 42 };
     // durante la marea di luce il cielo di Luminos si scalda verso l'oro
     const st = tideState(), glowK = st.on ? Math.sin(st.t / 9 * Math.PI) : 0;
     return { c: FOG_L_NIGHT.clone().lerp(FOG_L_DAY, 1 - night).lerp(TIDE_GOLD, glowK * 0.6).getHex(), near: 45, far: 300 };
   }
 
   return {
-    objects, solids, animated, areas: AREAS,
+    objects, solids, animated, areas,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
-      grotta: { x: GX, z: 19.5, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
+      grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
     },
     marcoBoat, dolphins, stones, sea, CAMMINI, apertura,
     // attrezzi per costruire le attività e i nuovi luoghi negli altri moduli
     kit: { mesh, lam, glow, box, canvasTex, sign, halo, haloTex, add, npc, solid, solidR, edge, animated, gM, gG, gL, islandMat, islandUnder, saltWhite, LX, GX, CZ, GXL, GZ, BX, BZ, PX, AX, AZ },
-    openArch() { archOpen = true; },
-    get archOpen() { return archOpen; },
+    get archOpen() { return stoneCollected(); },
     footRing, setRegion, fogFor, bookPanel, signupPanel,
+    revealGardenCrossing, callGardenBirds,
+    setLocalTide(state) { localTide = state; },
     get night() { return night; },
     groupOf(region) { return region === 'M' ? gM : region === 'G' ? gG : gL; },
     update(t, dt, ctx) { for (const f of animated) f(t, dt, ctx); },

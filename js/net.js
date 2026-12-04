@@ -4,8 +4,8 @@
 // - NIENTE testo libero: chi riceve accetta solo nomi e frasi che esistono già nelle liste del mondo.
 // - Accesso anonimo invisibile (sessione per scheda, in sessionStorage). Nessuna email, nessun dato personale.
 // - Se qualcosa non va: canale pubblico di ripiego, poi modalità individuale.
-import { SUPABASE_URL, SUPABASE_KEY, CHANNEL_PRIVATE, CHANNEL_PUBLIC, NET, AVATARS, EMOTES, FRASI, WORLD, ZONES, isNome } from './config.js?v=202611222345';
-import { clamp, randomId } from './util.js?v=202611222345';
+import { SUPABASE_URL, SUPABASE_KEY, CHANNEL_PRIVATE, CHANNEL_PUBLIC, NET, AVATARS, EMOTES, FRASI, WORLD, ZONES, isNome } from './config.js?v=202612041922';
+import { clamp, randomId } from './util.js?v=202612041922';
 
 const AV = new Map(AVATARS.map(a => [a.id, a]));
 const SAY_IDS = new Set([...EMOTES.map(e => e.id), ...FRASI.map(f => f.id)]);
@@ -17,10 +17,10 @@ export function createNet(h) {
   let meta = null, joinedOnce = false, retry = 0, retryTimer = null, closing = false;
   let peers = new Map();              // id -> meta validata
   const rate = new Map();             // id -> { t, n } per limitare i messaggi in arrivo
-  let last = { x: 0, z: 0, r: 0, a: 0, sent: 0, sx: 99, sz: 99, sr: 99, sa: 0 };
+  let last = { x: 0, z: 0, r: 0, pose: '', sent: 0, sx: 99, sz: 99, sr: 99, spose: '' };
   let sbPromise = null, lastSay = 0, connecting = false;
   function client() {
-    sbPromise ||= import('../supabase.min.js?v=202611222345').then(({ createClient }) => (sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    sbPromise ||= import('../supabase.min.js?v=202612041922').then(({ createClient }) => (sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { storage: window.sessionStorage, storageKey: 'luminos-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       realtime: { params: { eventsPerSecond: 20 }, heartbeatIntervalMs: 20000 },
     })));
@@ -63,7 +63,7 @@ export function createNet(h) {
     if (!p || typeof p.i !== 'string' || !peers.has(p.i) || !allow(p.i)) return;
     const x = +p.x, z = +p.z, r = +p.r, y = p.y == null ? 0 : +p.y;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(r) || !Number.isFinite(y)) return;
-    h.onPos?.(p.i, clamp(x, WORLD.x0, WORLD.x1), clamp(z, WORLD.z0, WORLD.z1), Math.atan2(Math.sin(r), Math.cos(r)), clamp(y, -8, 12));
+    h.onPos?.(p.i, clamp(x, WORLD.x0, WORLD.x1), clamp(z, WORLD.z0, WORLD.z1), Math.atan2(Math.sin(r), Math.cos(r)), clamp(y, -8, 12), p.p === 'seat' || p.p === 'air' ? p.p : '');
   }
   // Attività condivise: ogni tipo di messaggio ha il suo controllo. Niente testo libero, solo codici e numeri.
   const G4 = new Set(['marco', 'sophia', 'giulia', 'luca']);
@@ -151,15 +151,17 @@ export function createNet(h) {
     }
   }
 
-  function sendPos(x, z, r, force = false, y = last.y || 0) {
-    last.x = x; last.z = z; last.r = r; last.y = y;
+  function sendPos(x, z, r, force = false, y = last.y || 0, pose = last.pose) {
+    last.x = x; last.z = z; last.r = r; last.y = y; last.pose = pose;
     if (!meta || !ch || !(mode === 'online' || mode === 'online-pubblico')) return;
     const now = performance.now();
     if (now - last.sent < 1000 / NET.sendHz) return;
-    const moved = Math.abs(x - last.sx) + Math.abs(z - last.sz) + Math.abs(r - last.sr) + Math.abs(y - (last.sy || 0)) > 0.015;
+    const turn = Math.atan2(Math.sin(r - last.sr), Math.cos(r - last.sr));
+    const moved = pose !== last.spose || Math.abs(x - last.sx) + Math.abs(z - last.sz) + Math.abs(turn) + Math.abs(y - (last.sy || 0)) > 0.015;
     if (!force && !moved && now - last.sent < NET.heartbeatMs) return;
-    last.sent = now; last.sx = x; last.sz = z; last.sr = r; last.sy = y;
+    last.sent = now; last.sx = x; last.sz = z; last.sr = r; last.sy = y; last.spose = pose;
     const pl = { i: myId, x: +x.toFixed(2), z: +z.toFixed(2), r: +r.toFixed(2) }; if (Math.abs(y) > 0.01) pl.y = +y.toFixed(2);
+    if (pose === 'seat' || pose === 'air') pl.p = pose;
     ch.send({ type: 'broadcast', event: 'pos', payload: pl });
   }
   setInterval(() => sendPos(last.x, last.z, last.r), NET.heartbeatMs);

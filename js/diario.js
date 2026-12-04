@@ -2,8 +2,9 @@
 // Tutto resta solo in questo browser (localStorage): nessun account, nessun invio in rete.
 // Mantiene la chiave storica 'lu_scoperte' per chi aveva già trovato dei segreti.
 import * as THREE from 'three';
-import { h } from './util.js?v=202611222345';
-import { SECRETS, drawRune } from './secrets.js?v=202611222345';
+import { h } from './util.js?v=202612041922';
+import { SECRETS, drawRune } from './secrets.js?v=202612041922';
+import { tappaViaggio } from './viaggio.js?v=202612041922';
 
 const LUOGO = { marechiaro: 'Marechiaro', grotta: 'Grotta dei Sussurri', luminos: 'Luminos', cammini: 'I quattro cammini' };
 
@@ -48,10 +49,14 @@ export const DISTINTIVI = [
   { id: 'primo', nome: 'Primo segreto', ico: '🔎', desc: 'Hai trovato il tuo primo segreto.' },
   { id: 'pietra', nome: 'La pietra ti ha scelto', ico: '💠', desc: 'Hai preso una pietra sull\'isola del lago.' },
   { id: 'poteri', nome: 'Quattro doni', ico: '🌟', desc: 'Hai usato il potere di tutti e quattro i Guardiani.' },
+  { id: 'rotta', nome: 'Buona marea', ico: '⚓', desc: 'Hai tracciato la rotta da Marechiaro alla Grotta dei Sussurri.' },
   { id: 'gara', nome: 'Gara al molo', ico: '🏃', desc: 'Hai corso dalla fontana al palo del molo.' },
   { id: 'vincitore', nome: 'Primo al palo', ico: '🥇', desc: 'Hai vinto una gara contro altri Guardiani.' },
+  { id: 'prima-marea', nome: 'La prima marea', ico: '✧', desc: 'Hai raccolto tutti i cristalli della tua prima marea sulla spiaggia di sale.' },
   { id: 'marea', nome: 'Marea di luce', ico: '🌅', desc: 'Hai raccolto i cristalli della marea insieme agli altri.' },
   { id: 'ponte', nome: 'Il ponte sospeso', ico: '🌉', desc: 'Sei arrivato alla piattaforma finale.' },
+  { id: 'incisione-giardini', nome: 'La terrazza ritrovata', ico: '✦', desc: 'Hai riportato nel taccuino l’incisione della terrazza raggiunta con la Luce di Sophia.' },
+  { id: 'iscrizione', nome: 'Luce e Memoria', ico: '✦', desc: 'Hai letto l’iscrizione emersa alla luce di Sophia.' },
   { id: 'eco', nome: 'L\'eco della grotta', ico: '🔔', desc: 'Hai ricomposto la sequenza delle rune.' },
   { id: 'porta', nome: 'La porta invisibile', ico: '🚪', desc: 'Quattro doni hanno aperto la porta nella roccia.' },
   { id: 'delfini', nome: 'Amico dei tursiopi', ico: '🐬', desc: 'Hai seguito i tursiopi fino agli scogli.' },
@@ -63,9 +68,9 @@ export const DISTINTIVI = [
 
 const fmtData = ts => { try { return new Date(ts).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }); } catch (e) { return ''; } };
 
-export function createDiario({ scene, ui, audio, onChange, rune }) {
+export function createDiario({ scene, ui, audio, onChange, rune, riprendi }) {
   const OLD = 'lu_scoperte', KEY = 'lu_diario';
-  let d = { segreti: {}, luoghi: {}, rune: {}, creature: {}, oggetti: {}, distintivi: {}, tut: {}, poteri: {} };
+  let d = { segreti: {}, luoghi: {}, rune: {}, creature: {}, oggetti: {}, distintivi: {}, tut: {}, poteri: {}, viaggio: {} };
   try { const j = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in d) if (j[k] && typeof j[k] === 'object') d[k] = j[k]; } catch (e) {}
   try { for (const id of (localStorage.getItem(OLD) || '').split(',')) if (SECRETS.some(s => s.id === id) && !d.segreti[id]) d.segreti[id] = { t: Date.now(), dove: '' }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); localStorage.setItem(OLD, Object.keys(d.segreti).join(',')); } catch (e) {} };
@@ -131,6 +136,8 @@ export function createDiario({ scene, ui, audio, onChange, rune }) {
     potere(g) { if (!d.poteri[g]) { d.poteri[g] = Date.now(); changed(); checkAll(); } },
     tut(step) { if (d.tut[step]) return false; d.tut[step] = Date.now(); changed(); return true; },
     hasTut: s => !!d.tut[s],
+    parlaConTonino() { if (!d.viaggio.tonino) { d.viaggio.tonino = Date.now(); changed(); } },
+    tappa: () => tappaViaggio(d),
     update(dt) {
       if (life <= 0) return;
       life -= dt;
@@ -198,16 +205,23 @@ export function createDiario({ scene, ui, audio, onChange, rune }) {
     const tabs = [['viaggio', 'Viaggio'], ['segreti', 'Segreti'], ['rune', 'Rune'], ['creature', 'Creature'], ['oggetti', 'Oggetti'], ['distintivi', 'Distintivi']];
     const bar = h('div', { class: 'jtabs', role: 'tablist' }, ...tabs.map(([id, n]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => ui.openPanel(panelNodes(id), { label: 'Taccuino' }) }, n)));
     let body;
-    if (tab === 'viaggio') body = [
-      h('div', { class: 'jsum' },
-        h('div', {}, h('b', {}, `${nS}/${SECRETS.length}`), h('span', {}, 'segreti')),
-        h('div', {}, h('b', {}, `${nL}/${LUOGHI.length}`), h('span', {}, 'luoghi')),
-        h('div', {}, h('b', {}, `${nR}/${rune?.length || 0}`), h('span', {}, 'rune')),
-        h('div', {}, h('b', {}, `${nC}/${CREATURE.length}`), h('span', {}, 'creature')),
-        h('div', {}, h('b', {}, String(nB)), h('span', {}, 'distintivi'))),
-      h('div', { class: 'jnext' }, h('small', {}, 'PROSSIMA SCOPERTA'), h('p', {}, api.prossimo())),
-      mappa(),
-      h('p', { class: 'muted', style: 'font-size:13px' }, 'Il taccuino è solo tuo: resta in questo browser e nessun altro lo vede.')];
+    if (tab === 'viaggio') {
+      const tappa = api.tappa();
+      const checkpoint = riprendi?.(tappa);
+      body = [
+        h('section', { class: 'jnext jmission' }, h('h3', {}, 'Da Marechiaro a Luminos'),
+          h('strong', {}, tappa.title), h('p', {}, tappa.hint),
+          checkpoint ? h('button', { type: 'button', class: 'btn', onclick: checkpoint.go }, checkpoint.label) : null),
+        h('div', { class: 'jsum' },
+          h('div', {}, h('b', {}, `${nS}/${SECRETS.length}`), h('span', {}, 'segreti')),
+          h('div', {}, h('b', {}, `${nL}/${LUOGHI.length}`), h('span', {}, 'luoghi')),
+          h('div', {}, h('b', {}, `${nR}/${rune?.length || 0}`), h('span', {}, 'rune')),
+          h('div', {}, h('b', {}, `${nC}/${CREATURE.length}`), h('span', {}, 'creature')),
+          h('div', {}, h('b', {}, String(nB)), h('span', {}, 'distintivi'))),
+        h('div', { class: 'jnext' }, h('small', {}, 'PROSSIMA SCOPERTA'), h('p', {}, api.prossimo())),
+        mappa(),
+        h('p', { class: 'muted', style: 'font-size:13px' }, 'Il taccuino è solo tuo: resta in questo browser e nessun altro lo vede.')];
+    }
     if (tab === 'segreti') body = ['marechiaro', 'grotta', 'luminos'].flatMap(w => [h('h3', {}, LUOGO[w]),
       h('ul', { class: 'jlist' }, ...SECRETS.filter(s => s.dove === w).map(s => voce(!!d.segreti[s.id], '✨', s.nome, d.segreti[s.id] ? (s.racconto || s.aiuto) : s.aiuto, quando(d.segreti[s.id]))))]);
     if (tab === 'rune') body = [h('p', { class: 'muted' }, 'Rune nascoste nei luoghi. Alcune le legge solo Giulia, altre compaiono solo con la luce di Sophia.'),

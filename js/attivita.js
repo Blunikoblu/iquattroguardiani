@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202611222345';
-import { tideState, zoneOf } from './world.js?v=202611222345';
-import { RUNE_CACCIA } from './rune.js?v=202611222345';
-import { drawRune } from './secrets.js?v=202611222345';
-import { testo } from './testi.js?v=202611222345';
-import { AVATARS } from './config.js?v=202611222345';
+import { h } from './util.js?v=202612041922';
+import { tideState, zoneOf } from './world.js?v=202612041922';
+import { RUNE_CACCIA } from './rune.js?v=202612041922';
+import { drawRune } from './secrets.js?v=202612041922';
+import { testo } from './testi.js?v=202612041922';
+import { AVATARS } from './config.js?v=202612041922';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -124,6 +124,117 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   powers.spot({ id: 'fontana-acqua', x: -6, z: 15.6, r: 3.5, who: ['marco'], shared: true, act: () => { jetT = 4; jet.visible = true; if (near(-6, 15.6, 6)) hooks.toast('💧 L\'acqua della fontana si alza in uno zampillo, alto e dritto, poi ricade.'); return true; } });
   animated.push((t, dt) => { if (jetT <= 0) return; jetT -= dt; const k = Math.min(1, (4 - jetT) * 2) * Math.min(1, jetT); jet.scale.set(1, 0.1 + k * 3.2, 1); jet.position.y = 1.2 + jet.scale.y / 2; if (jetT <= 0) jet.visible = false; });
 
+  // L'itinerario è un gioco di osservazione ispirato alla traversata, senza cronometro.
+  function rotta() {
+    const stops = [
+      { name: 'Passa al largo della Secca', x: 98, y: 125 },
+      { name: 'Doppia il promontorio', x: 222, y: 113 },
+      { name: 'Cerca la grotta dal mare', x: 303, y: 53 },
+    ];
+    const clues = [
+      'Tonino ha appena dato un consiglio. Dove conviene passare appena lasciato il molo?',
+      'La Secca è alle tue spalle. Che cosa nasconde la grotta alla vista di chi è ancora a Marechiaro?',
+      'Hai doppiato il promontorio. Da dove puoi vedere l’apertura bassa tra le rocce?',
+    ];
+    const mistakes = [
+      'Rileggi il consiglio di Tonino: è il primo tratto della rotta.',
+      'La grotta è ancora nascosta. Prima devi lasciare il promontorio alle spalle.',
+      'Sei già oltre il promontorio. Cerca l’ingresso dalla barca.',
+    ];
+    let step = 0;
+    const path = h('canvas', { class: 'rotta-mappa', width: 360, height: 170, 'aria-hidden': 'true' });
+    const hint = h('p', { role: 'status' }, clues[0]);
+    const choices = h('div', { class: 'menu rotta-scelte' });
+    const finish = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => ui.closePanel() }, 'Torna da Tonino');
+
+    function draw() {
+      const g = path.getContext('2d');
+      if (!g) return;
+      const sea = g.createLinearGradient(0, 0, 0, 170);
+      sea.addColorStop(0, '#377e92'); sea.addColorStop(1, '#173f61');
+      g.fillStyle = sea; g.fillRect(0, 0, 360, 170);
+      g.fillStyle = '#d1ae81'; g.strokeStyle = '#f1d2a3'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(360, 0); g.lineTo(360, 34);
+      g.bezierCurveTo(275, 34, 302, 81, 239, 70);
+      g.bezierCurveTo(210, 63, 225, 95, 169, 78);
+      g.bezierCurveTo(102, 59, 66, 22, 0, 35); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#23546a'; g.beginPath(); g.ellipse(82, 77, 29, 13, -0.22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff0c8'; g.font = '12px system-ui'; g.fillText('Marechiaro', 13, 23); g.fillText('Secca', 61, 81);
+      g.strokeStyle = '#f8db94'; g.lineWidth = 3; g.setLineDash([6, 5]);
+      g.beginPath(); g.moveTo(40, 37); stops.slice(0, step).forEach(({ x, y }) => g.lineTo(x, y)); g.stroke(); g.setLineDash([]);
+      stops.forEach(({ x, y }, i) => { g.fillStyle = i < step ? '#f8db94' : '#91c0cc'; g.beginPath(); g.arc(x, y, i < step ? 5 : 3, 0, Math.PI * 2); g.fill(); });
+    }
+
+    for (const i of [1, 2, 0]) {
+      const button = h('button', { type: 'button', onclick: () => {
+        if (i !== step) { hint.textContent = mistakes[step]; return; }
+        step++; draw();
+        if (step === stops.length) {
+          hint.textContent = 'Hai trovato l’ingresso della grotta. Quando vuoi salpare, la barca di Marco è legata al molo.';
+          choices.hidden = true; finish.hidden = false; finish.focus(); diario.badge('rotta');
+        } else {
+          hint.textContent = clues[step];
+          button.disabled = true;
+          choices.querySelector('button:not(:disabled)').focus();
+          audio.pop();
+        }
+      } }, stops[i].name);
+      choices.append(button);
+    }
+
+    draw();
+    ui.closePanel();
+    ui.openPanel([h('h2', {}, 'La rotta per la grotta'),
+      h('p', {}, 'Scegli in che ordine affrontare i tre passaggi. La rotta si disegna sulla carta man mano che scegli.'),
+      path, hint, choices, finish], { label: 'La rotta per la grotta' });
+  }
+
+  // Percorsi laterali dei Giardini. Le scoperte appartengono al taccuino di chi gioca.
+  const gardenX = GXL + 18, sogliaX = GXL + 8.8;
+  if (diario.hasTut?.('passaggio-giardini')) world.revealGardenCrossing();
+  add({ id: 'posatoio-giardini', name: 'Il posatoio di cristallo', pos: [gardenX, 0.6, -3.2], radius: 2, markerY: 1.5, desc: 'Ombre di uccelli passano sul cristallo.',
+    open: () => [h('h2', {}, 'Il posatoio di cristallo'),
+      h('p', {}, me().av === 'luca' ? 'Gli uccelli hanno smesso di volare lontano. Usa il dono di Luca per chiamarli sulla terrazza.'
+        : 'Sopra la terrazza volano uccelli con lunghe code colorate. Con Luca puoi chiamarli più vicino.')] });
+  powers.spot({ id: 'terrazza-uccelli', x: gardenX, z: -3.2, r: 2.7, who: ['luca'],
+    act(g, local) {
+      if (!local) return false;
+      const p = me();
+      world.callGardenBirds(p.x, p.z);
+      diario.creatura('coda-lunga');
+      hooks.discover('aquiloni', { x: p.x, y: 1.6, z: p.z });
+      hooks.toast('Gli uccelli si abbassano. Le code colorate passano all’altezza delle tue spalle.');
+      return true;
+    },
+  });
+  const veinTex = canvasTex(128, 128, g => {
+    g.clearRect(0, 0, 128, 128);
+    drawRune(g, 'roccia', 21, 21, 86, '#fff0bd', 7);
+  });
+  const carving = sign(1, 1, veinTex, gardenX + 0.6, 0.04, 8, 0, gL);
+  carving.rotation.x = -Math.PI / 2;
+  add({ id: 'soglia-giardini', name: 'La soglia senza ponte', pos: [sogliaX, 0.5, 8], radius: 1.6, markerY: 1.2, desc: 'Venature chiare corrono fino al bordo.',
+    open: () => [h('h2', {}, 'La soglia senza ponte'),
+      h('p', {}, diario.hasTut('passaggio-giardini') ? 'La luce ha fatto emergere le lastre. Puoi attraversare in qualunque momento.'
+        : 'Le venature del cristallo arrivano fino al bordo. Se scegli Sophia, prova a farle risplendere con il suo dono.')] });
+  powers.spot({ id: 'passaggio-giardini', x: sogliaX, z: 8, r: 2.7, who: ['sophia'], act(g, local) {
+    if (!local || !diario.tut('passaggio-giardini')) return false;
+    world.revealGardenCrossing(); audio.light?.();
+    hooks.toast('Sul vuoto si accendono lastre di cristallo. Puoi raggiungere l’altra terrazza.');
+    return true;
+  } });
+  add({ id: 'incisione-giardini', name: 'Il segno tra le venature', pos: [gardenX, 0.45, 8], radius: 2, markerY: 1.2, desc: 'Un segno inciso sotto i tuoi piedi.',
+    enabled: () => diario.hasTut('passaggio-giardini'),
+    open: () => [h('h2', {}, 'Il segno tra le venature'),
+      h('p', {}, me().av === 'giulia' ? 'La linea del bordo si interrompe sempre nello stesso punto. Usa la Memoria di Giulia per seguire l’incisione.'
+        : 'Tra le venature del cristallo si distingue un disegno. Giulia potrebbe leggerlo con la Memoria.')] });
+  powers.spot({ id: 'incisione-giardini', x: gardenX, z: 8, r: 2.7, who: ['giulia'], act(g, local) {
+    if (!local || !diario.hasTut('passaggio-giardini')) return false;
+    diario.badge('incisione-giardini');
+    hooks.toast('Giulia riconosce il disegno di una terrazza e dei suoi due accessi. Lo copia nel taccuino.');
+    return true;
+  } });
+
   // ---------------------------------------------------------------- inviti (senza chat: solo pulsanti)
   const invBox = h('div', { id: 'invito', hidden: true, role: 'dialog', 'aria-live': 'polite' }); document.body.append(invBox);
   let invT = 0;
@@ -151,14 +262,16 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   function raceUse() {
     ui.closePanel();
     if (race && !race.done) { hooks.toast('C\'è già una gara in corso.'); return; }
-    if (net.online && othersInMarechiaro() > 0 && !mute) {
-      ui.openPanel([h('h2', {}, 'La gara al molo'), h('p', {}, 'Dalla fontana al palo in fondo al molo. Puoi correre da solo o sfidare i Guardiani che sono a Marechiaro.'),
-        h('div', { class: 'menu' },
-          h('button', { type: 'button', onclick: () => { ui.closePanel(); startSolo(); } }, '🏃 Corri da solo', h('small', {}, 'parti subito')),
-          h('button', { type: 'button', onclick: () => { ui.closePanel(); callRace(); } }, '🏁 Sfida gli altri', h('small', {}, 'partenza insieme tra 10 secondi')))], { label: 'La gara al molo' });
-    } else startSolo();
+    const inCompagnia = net.online && othersInMarechiaro() > 0 && !mute;
+    ui.openPanel([h('h2', {}, 'La gara al molo'),
+      h('p', {}, 'Dalla fontana al palo in fondo al molo. Al via segui le frecce dorate.'),
+      h('div', { class: 'menu' },
+        h('button', { type: 'button', onclick: () => { ui.closePanel(); startSolo(); } }, 'Corri da solo', h('small', {}, 'Partenza tra 3 secondi')),
+        inCompagnia ? h('button', { type: 'button', onclick: () => { ui.closePanel(); callRace(); } }, 'Sfida gli altri', h('small', {}, 'Partenza tra 10 secondi')) : null)], { label: 'La gara al molo' });
   }
-  function startSolo() { race = { id: 'solo', solo: true, running: true, t0: now(), results: new Map() }; bigText('Via!'); audio.coin(); hooks.toast('Corri fino al palo in fondo al molo. (Maiusc per correre più forte)'); }
+  function startSolo() {
+    race = { id: 'solo', solo: true, at: now() + 3, joined: true, results: new Map() };
+  }
   function callRace() {
     const id = raceId(); race = { id, at: now() + 10, joined: true, results: new Map(), host: true };
     net.act('gara', { c: 'call', r: id, in: 10 });
@@ -192,7 +305,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
       chip.hidden = !race.joined; if (race.joined) chip.textContent = `🏁 Gara: partenza tra ${Math.max(0, Math.ceil(left))} s · resta vicino alla fontana`;
       if (race.joined && left <= 3 && left > 0) { const n = Math.ceil(left); if (n !== race.last) { race.last = n; bigText(String(n)); audio.pop(); } }
       if (left <= 0) {
-        chip.hidden = true;
+        chip.hidden = true; race.at = null;
         if (race.joined && Math.hypot(p.x - FX, p.z - FZ) < 4.5) { race.running = true; race.t0 = now(); bigText('Via!'); audio.coin(); }
         else { if (race.joined) hooks.toast('Eri troppo lontano dalla fontana: la gara è partita senza di te.'); race.done = true; }
       }
@@ -222,12 +335,63 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   let tide = { n: -1, got: new Set(), mine: new Set(), who: new Set(), done: false, beamT: 0 };
   const srand = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   function tidePositions(n) { const r = srand(1 + (n % 100000) * 7919), out = []; while (out.length < NC) { const x = LX - 13 + r() * 24, z = -4.5 + r() * 12; if (out.every(([a, b]) => Math.hypot(a - x, b - z) > 2.2) && Math.hypot(x - LX - 1, z - 5.6) > 1.5 && z > -3) out.push([x, z]); } return out; }
+  const firstPositions = [[-7, 1], [-5, 3], [-3, 5], [-1, 2.5], [2, 1], [4, 3.8]];
+  const firstCount = firstPositions.length, firstDuration = 46;
+  let first = null;
+  function primaMarea() {
+    if (diario.hasTut('prima-marea') || first) return;
+    first = { start: now(), got: new Set(), announced: false, finish: null };
+    hooks.toast('La spiaggia comincia a brillare. Resta a riva per la marea di luce.');
+  }
+  function firstTideTick(t, onBeach) {
+    if (!first) return false;
+    const age = now() - first.start;
+    if (!onBeach || (first.finish !== null && now() >= first.finish)) {
+      first = null; world.setLocalTide(null);
+      return false;
+    }
+    const start = 3, elapsed = age - start;
+    if (elapsed < 0) {
+      crys.forEach(m => { m.visible = false; });
+      world.setLocalTide({ t: elapsed, on: false });
+      chip.hidden = false; chip.textContent = '✨ La luce sale sulla spiaggia…';
+      return true;
+    }
+    if (!first.announced) {
+      first.announced = true; audio.light?.();
+      hooks.toast('Cammina sopra i cristalli per raccoglierli prima che si spengano.');
+    }
+    world.setLocalTide({ t: elapsed, on: elapsed < 9 });
+    const p = me();
+    crys.forEach((m, i) => {
+      m.visible = i < firstCount && elapsed < firstDuration && elapsed >= i * 0.85 && !first.got.has(i);
+      if (!m.visible) return;
+      const [x, z] = firstPositions[i];
+      m.position.set(LX + x, 0.43 + Math.sin(t * 2.2 + i) * 0.075, z); m.rotation.y = t + i;
+      if (Math.hypot(m.position.x - p.x, z - p.z) >= 1.05) return;
+      first.got.add(i); m.visible = false; audio.sparkle(); diario.sparkle(m.position);
+    });
+    if (first.finish === null && (first.got.size === firstCount || elapsed >= firstDuration)) {
+      const completed = first.got.size === firstCount;
+      diario.tut('prima-marea');
+      if (completed) { diario.badge('prima-marea'); audio.light?.(); }
+      first.finish = now() + 4;
+      hooks.toast(completed ? 'Hai raccolto tutti i cristalli. Il ponte di luce, verso est, porta ai Giardini Sospesi.' : 'La marea si ritira. Puoi aspettare la prossima o attraversare il ponte verso i Giardini.');
+    }
+    chip.hidden = false;
+    chip.textContent = first.finish !== null
+      ? `🌅 Prima marea · ${first.got.size}/${firstCount} cristalli`
+      : `✨ Prima marea · ${first.got.size}/${firstCount} · ${Math.ceil(firstDuration - elapsed)} s`;
+    return true;
+  }
   function collectCrystal(c, local, byId) {
-    if (tide.got.has(c)) return; tide.got.add(c); crys[c].visible = false;
+    if (tide.got.has(c)) return; tide.got.add(c);
+    if (!first) crys[c].visible = false;
     if (local) { tide.mine.add(c); audio.sparkle(); diario.sparkle(crys[c].position.clone().setY(0.6)); net.act('mc', { n: tide.n, c }); tide.who.add('me'); }
     else if (byId) tide.who.add(byId);
     if (tide.got.size >= NC && !tide.done) {
-      tide.done = true; tide.beamT = 8; audio.light?.();
+      tide.done = true; tide.beamT = 8;
+      if (!first && zoneOf(me().x, me().z) === 'spiaggia') audio.light?.();
       const z = zoneOf(me().x, me().z);
       if (z === 'spiaggia' && tide.mine.size) { hooks.toast('🌅 Tutti i cristalli insieme: la spiaggia si accende come a mezzogiorno.'); diario.badge('marea'); if (tide.who.size >= 2) diario.badge('insieme'); }
     }
@@ -238,6 +402,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
     const st = tideState(), active = st.t < 69;
     ensureTide();
     const z = zoneOf(me().x, me().z), onBeach = z === 'spiaggia';
+    if (firstTideTick(t, onBeach)) { beam.material.opacity = 0; return; }
     crys.forEach((m, i) => { const vis = active && !tide.got.has(i) && (st.t > (i * 0.7)); m.visible = vis; if (vis) { m.position.set(tide.pos[i][0], 0.45 + Math.sin(t * 2.2 + i) * 0.08, tide.pos[i][1]); m.rotation.y = t + i; } });
     if (active && onBeach) { const p = me(); for (let i = 0; i < NC; i++) if (crys[i].visible && Math.hypot(crys[i].position.x - p.x, crys[i].position.z - p.z) < 0.9) collectCrystal(i, true); }
     const showChip = active && onBeach && !(race && race.joined && !race.done);
@@ -311,6 +476,54 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   }
   powers.spot({ id: 'rune-tunnel', x: GX + 0.6, z: 10.2, r: 3.5, who: ['giulia'], act: (g, local) => { if (!local) return false; hooks.toast(testo('tunnel-giulia') ? testo('tunnel-giulia') + ' ' + testo('tunnel-g') : testo('tunnel-g')); return true; } });
   animated.push((t) => { if (!gG.visible) return; pillars.forEach(p => { p.face.material.color.setScalar(p.lit === 2 ? 3 + Math.sin(t * 3) : p.lit ? 2.6 : 0.9); }); });
+
+  // L'iscrizione resta leggibile abbastanza a lungo per cambiare Guardiano.
+  const incX = GX + 7.6, incZ = CZ + 3.9;
+  const inc = new THREE.Group();
+  inc.position.set(incX, 0, incZ); inc.rotation.y = -0.5; gG.add(inc);
+  const inscribedSlab = mesh(new THREE.DodecahedronGeometry(0.82, 0), lam(0x626273), 0, 0.62, 0, inc);
+  inscribedSlab.scale.set(1.05, 0.90, 0.45); solidR(incX, incZ, 0.62);
+  const incTex = canvasTex(128, 128, g => {
+    g.clearRect(0, 0, 128, 128);
+    drawRune(g, 'luce', 13, 30, 43, '#fff0bd', 5);
+    drawRune(g, 'roccia', 72, 30, 43, '#fff0bd', 5);
+  });
+  const incSign = sign(1.1, 0.75, incTex, 0, 0.93, 0.37, 0, inc);
+  incSign.material.depthWrite = false; incSign.material.color.setScalar(2.2); incSign.visible = false;
+  const incGlow = halo(0xffe6a3, 1.8, 0, 0.91, 0.38, inc, 0.4); incGlow.visible = false;
+  let litUntil = 0;
+  add({ id: 'iscrizione-sale', name: 'La lastra velata di sale', pos: [incX, 0.7, incZ], radius: 2.4, markerY: 1.75, desc: 'Un segno si intravede sotto il sale.',
+    open: () => [h('h2', {}, 'L’iscrizione nel sale'),
+      h('p', {}, diario.hasBadge('iscrizione') ? 'Hai già decifrato l’iscrizione e segnato la scoperta nel taccuino.'
+        : now() < litUntil ? 'Ora i segni sono visibili. Giulia può leggerli con il dono della Memoria.'
+        : 'Il sale nasconde una scritta. Dopo aver preso una pietra, illuminala con Sophia e leggila con Giulia. Puoi cambiare Guardiano dal Menu o farti aiutare.')] });
+  powers.spot({ id: 'iscrizione-sale', x: incX, z: incZ, r: 3.3, who: ['sophia', 'giulia'], shared: true,
+    act(g, local) {
+      if (!diario.hasBadge('pietra')) {
+        if (local) hooks.toast('Prima scegli una delle quattro pietre sul lago.');
+        return false;
+      }
+      if (g === 'sophia') {
+        litUntil = now() + 120;
+        if (local || near(incX, incZ, 7)) hooks.toast('Nel sale affiorano due segni. Ora Giulia può leggerli.');
+        return true;
+      }
+      if (now() >= litUntil) {
+        if (local) hooks.toast('Le incisioni sono coperte dal sale. Prima serve la luce di Sophia.');
+        return false;
+      }
+      if (local || near(incX, incZ, 7)) {
+        if (diario.badge('iscrizione')) hooks.toast('Le rune indicano il lago e il varco di luce. Hai lasciato un appunto nel taccuino.');
+      }
+      return true;
+    },
+    hint: () => 'Qui servono la Luce di Sophia e la Memoria di Giulia.',
+  });
+  animated.push(t => {
+    if (!gG.visible) return;
+    incSign.visible = incGlow.visible = now() < litUntil || diario.hasBadge('iscrizione');
+    if (incSign.visible) incGlow.material.opacity = 0.32 + Math.sin(t * 1.7) * 0.10;
+  });
 
   // ---------------------------------------------------------------- la porta invisibile: quattro doni insieme
   // Marco riempie la vasca, Luca manda il granchio nella fessura, Giulia legge la runa, e solo alla fine Sophia illumina il simbolo.
@@ -444,7 +657,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   }
 
   return {
-    groundAt, onFall, raceUse, onAct,
+    groundAt, onFall, raceUse, rotta, onAct, primaMarea,
     requestState() { net.act('st?', {}); },
     set mute(v) { mute = v; }, get mute() { return mute; },
     nearAbitante: (x, z) => abitanti.some(a => Math.hypot(a.x - x, a.z - z) < 2.6),
