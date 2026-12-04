@@ -33,13 +33,13 @@ export function createFX(renderer, scene, camera, opts) {
   const { isTouch } = opts;
   const params = new URLSearchParams(location.search);
   let quality = params.get('q') || opts.quality || (isTouch ? 'media' : 'alta');
-  // colori come nelle illustrazioni: nessuna correzione di tono; brilla solo ciò che emette luce
-  // (le superfici illuminate arrivano al massimo a ~2.8, le luci vere stanno sopra 3).
-  renderer.toneMapping = THREE.NoToneMapping;
+  // AgX conserva i dettagli delle superfici chiare e attenua i picchi di luce.
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.18;
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.75, 0.55, 2.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.56, 0.48, 2.65);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   let useComposer = quality !== 'bassa';

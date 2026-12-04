@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612041911';
-import { h, wrapText } from './util.js?v=202612041911';
-import { Avatar } from './avatars.js?v=202612041911';
-import { drawRune } from './secrets.js?v=202612041911';
+import { AVATARS } from './config.js?v=202612041922';
+import { h, wrapText } from './util.js?v=202612041922';
+import { Avatar } from './avatars.js?v=202612041922';
+import { drawRune } from './secrets.js?v=202612041922';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -147,7 +147,15 @@ export function buildWorld(scene, data, hooks) {
   }
   // il mare (onde sui vertici, ombreggiatura piatta)
   const seaGeo = new THREE.PlaneGeometry(700, 360, 70, 36); seaGeo.rotateX(-Math.PI / 2);
-  const sea = mesh(seaGeo, new THREE.MeshLambertMaterial({ color: 0x1f7ab8, emissive: 0x0a3050, flatShading: true }), 100, -0.45, -60, gM); sea.userData.noShadow = true;
+  const seaColor = new THREE.Color(), shoreBlue = new THREE.Color(0x54adaa), deepBlue = new THREE.Color(0x24649b);
+  const seaColors = new Float32Array(seaGeo.attributes.position.count * 3);
+  for (let i = 0; i < seaGeo.attributes.position.count; i++) {
+    const z = seaGeo.attributes.position.getZ(i) - 60;
+    const shallow = THREE.MathUtils.smoothstep(z, -62, 10);
+    seaColor.copy(deepBlue).lerp(shoreBlue, shallow).toArray(seaColors, i * 3);
+  }
+  seaGeo.setAttribute('color', new THREE.BufferAttribute(seaColors, 3));
+  const sea = mesh(seaGeo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0a3050, flatShading: true }), 100, -0.45, -60, gM); sea.userData.noShadow = true;
   const seaP = seaGeo.attributes.position, seaBase = Float32Array.from(seaP.array); let seaAcc = 0;
   animated.push((t, dt) => {
     if (!gM.visible || !sea.visible) return; seaAcc += dt; if (seaAcc < 1 / 25) return; seaAcc = 0;
@@ -155,7 +163,22 @@ export function buildWorld(scene, data, hooks) {
     seaP.needsUpdate = true;
   });
   // banchina di pietra, il sentiero che sale e la collina con le case bianche a gradini
-  const quayTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#c9bca4'; g.fillRect(0, 0, w, hh); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = ['#d3c6ad', '#c2b499', '#d9cdb6', '#bfb095'][(x * 3 + y * 5) % 4]; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 32 + 1, 30, 30); } });
+  const quayTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#877e76'; g.fillRect(0, 0, w, h);
+    const colors = ['#d3c7b3', '#bea88d', '#c4b8a9', '#ddd1be', '#ab9b88'];
+    for (let row = 0; row < 8; row++) for (let col = -1; col < 8; col++) {
+      const x = col * 32 + row % 2 * 16, y = row * 32;
+      g.fillStyle = colors[((col + 1) * 13 + row * 7) % colors.length];
+      g.fillRect(x + 1, y + 1, 30, 30);
+      g.fillStyle = '#f9ead249'; g.fillRect(x + 2, y + 2, 28, 1);
+      g.fillStyle = '#544d4935'; g.fillRect(x + 2, y + 29, 28, 1);
+      for (let i = 0; i < 13; i++) {
+        const px = (i * 13 + col * col * 5 + row * 7) % 28;
+        const py = (i * 19 + col * col * 3 + row * 11) % 28;
+        g.fillStyle = i % 2 ? '#6d665835' : '#f5ead948'; g.fillRect(x + 2 + px, y + 2 + py, i % 3 + 1, 1);
+      }
+    }
+  });
   quayTex.wrapS = quayTex.wrapT = THREE.RepeatWrapping; quayTex.repeat.set(10, 3);
   mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
   const hillMat = lam(0x9a8f62);
@@ -532,7 +555,7 @@ export function buildWorld(scene, data, hooks) {
     // migliaia di piccoli cristalli: punti luminosi sulle pareti
     const sp = []; for (let i = 0; i < 900; i++) { const a = rnd(0, 6.28), r = rnd(14.6, 16.5); sp.push(GX + Math.cos(a) * r, rnd(0.3, 9), CZ + Math.sin(a) * r * 0.95); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xe8f4ff, size: 0.12, transparent: true, opacity: 0.9 })); gG.add(sparks);
+    const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ map: haloTex, color: 0xd7e9ff, size: 0.18, transparent: true, depthWrite: false, opacity: 0.85 })); gG.add(sparks);
     animated.push(t => { if (gG.visible) sparks.material.opacity = 0.65 + Math.sin(t * 2.3) * 0.25; });
   }
   // la volta, così alta che le torce non ci arrivano, con le stalattiti di sale
@@ -663,9 +686,15 @@ export function buildWorld(scene, data, hooks) {
     }
     skyLGeo.attributes.color.needsUpdate = true;
   }
-  const sunA = mesh(new THREE.CircleGeometry(7, 24), glow(0xf2f6ff, { fog: false }), LX + 20, 30, 260, gL), sunB = mesh(new THREE.CircleGeometry(9, 24), glow(0xffcc66, { fog: false }), LX + 60, 24, 255, gL);
-  sunA.lookAt(LX, 0, 0); sunB.lookAt(LX, 0, 0);
-  const sunHA = halo(0xe8eeff, 46, LX + 20, 30, 258, gL, 0.6), sunHB = halo(0xffc870, 56, LX + 60, 24, 253, gL, 0.6); sunHA.material.fog = sunHB.material.fog = false;
+  function makeSun(radius, color, haloColor, x, y, z) {
+    const disc = mesh(new THREE.CircleGeometry(radius, 36), glow(color, { fog: false, k: 3.8 }), x, y, z, gL);
+    disc.lookAt(LX + 30, 0, 2);
+    const aureole = halo(haloColor, radius * 6.3, x - 1, y, z, gL, 0.65);
+    aureole.material.fog = false;
+    return [disc, aureole];
+  }
+  const [sunA, sunHA] = makeSun(6.6, 0xeff4ff, 0xd8ddff, LX + 234, 44, -33);
+  const [sunB, sunHB] = makeSun(10, 0xffc578, 0xffaf55, LX + 243, 58, 18);
   // stelle e lampare (di notte): le lampare sono luci calde e immobili, basse sull'orizzonte
   const starG = new THREE.BufferGeometry(), sp = []; for (let i = 0; i < 420; i++) { const a = rnd(0, 6.28), e = rnd(0.15, 1.4); sp.push(LX + 40 + Math.cos(a) * Math.cos(e) * 280, Math.sin(e) * 280, Math.sin(a) * Math.cos(e) * 280); }
   starG.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
@@ -686,9 +715,23 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 16; i++) { const a = srnd(0, Math.PI * 2), r = srnd(70, 160), x = LX + 30 + Math.cos(a) * r, z = Math.sin(a) * r, y = srnd(-10, 30); farIsl.push(floatIsland(x, y, z, srnd(3, 9)).position); }
   for (let i = 0; i < farIsl.length - 1; i += 2) { const a = farIsl[i], b = farIsl[i + 1], d = a.distanceTo(b); if (d > 70) continue; const br = mesh(new THREE.BoxGeometry(0.6, 0.15, d), bridgeMat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, gL); br.lookAt(b); }
   animated.push(t => { if (!gL.visible) return; for (const f of floating) f.g.position.y = f.y + Math.sin(t * 0.4 + f.s) * 0.6; });
-  // mare di nubi, sotto
-  mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf0d8e8, fog: true }), LX, -40, 0, gL);
-  for (let i = 0; i < 40; i++) { const c = mesh(new THREE.IcosahedronGeometry(srnd(6, 14), 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), LX + srnd(-150, 200), -34 + srnd(-3, 4), srnd(-180, 180), gL); c.scale.y = 0.4; }
+  // Banchi di nubi sfaccettati in lontananza, raggruppati in un solo InstancedMesh.
+  mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe5cde4, fog: true }), LX, -45, 0, gL);
+  const clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), 120);
+  clouds.userData.noShadow = true;
+  const cloudColors = [0xf8e2e8, 0xded1ea, 0xffe6ce, 0xd3c6e1].map(hex => new THREE.Color(hex));
+  const puff = new THREE.Object3D();
+  for (let i = 0; i < 40; i++) {
+    const radius = srnd(6, 14), x = LX + srnd(-150, 200), y = -34 + srnd(-3, 4), z = srnd(-180, 180);
+    for (let j = 0; j < 3; j++) {
+      puff.position.set(x + (j - 1) * radius * 0.8, y + (j === 1 ? 1.4 : 0), z + (j - 1) * 3);
+      puff.scale.set(radius * (0.95 + j * 0.13), radius * (j === 1 ? 0.34 : 0.23), radius * 0.86);
+      puff.rotation.y = Math.sin(i + j) * 1.9; puff.updateMatrix();
+      clouds.setMatrixAt(i * 3 + j, puff.matrix);
+      clouds.setColorAt(i * 3 + j, cloudColors[(i + j) % cloudColors.length]);
+    }
+  }
+  gL.add(clouds);
 
   // --- la spiaggia di sale: granelli che brillano di luce propria ---
   const saltTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#f6f0e2'; g.fillRect(0, 0, w, hh); for (let i = 0; i < 1600; i++) { g.fillStyle = ['#fffaf0', '#efe6d2', '#fff4d8', '#e8e0cc'][i % 4]; g.fillRect(Math.random() * w, Math.random() * hh, 2, 2); } });
@@ -798,7 +841,18 @@ export function buildWorld(scene, data, hooks) {
 
   // --- i Giardini Sospesi: terrazze di cristallo a diverse altezze ---
   const GXL = LX + 39, GZ = 2.2;
-  const crystalTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#dcd4f0'; g.fillRect(0, 0, w, hh); for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) { g.fillStyle = ['#e6e0f6', '#d2c8ec', '#ece6fa', '#cfc4e8'][(i + k * 2) % 4]; g.fillRect(i * 43 + 1, k * 43 + 1, 41, 41); } });
+  const crystalTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#8989a9'; g.fillRect(0, 0, w, h);
+    const crystal = ['#bdc9df', '#cdd2e6', '#d2bed8', '#b5c5da', '#e4d7e5'];
+    const cell = w / 4;
+    for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+      const x = col * cell, y = row * cell, ridge = cell * (0.41 + ((row * 3 + col) % 4) * 0.05);
+      g.fillStyle = crystal[(row * 7 + col * 3) % crystal.length]; g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+      g.fillStyle = '#ffffff52'; g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + cell - 2, y + 2); g.lineTo(x + ridge, y + cell - 2); g.closePath(); g.fill();
+      g.fillStyle = '#748bab4b'; g.beginPath(); g.moveTo(x + ridge, y + cell - 2); g.lineTo(x + cell - 2, y + 2); g.lineTo(x + cell - 2, y + cell - 2); g.closePath(); g.fill();
+      g.strokeStyle = '#fffaff60'; g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + ridge, y + 22); g.lineTo(x + ridge - 7, y + 40); g.lineTo(x + cell - 1, y + cell - 3); g.stroke();
+    }
+  });
   crystalTex.wrapS = crystalTex.wrapT = THREE.RepeatWrapping; crystalTex.repeat.set(3, 3);
   const terraceMat = new THREE.MeshLambertMaterial({ map: crystalTex, emissive: 0x3a3060 });
   mesh(new THREE.CylinderGeometry(12.5, 11, 1.2, 12).scale(1, 1, 0.9), terraceMat, GXL, -0.6, GZ, gL);
@@ -1016,7 +1070,7 @@ export function buildWorld(scene, data, hooks) {
     hemiL.color.setHSL(0.83, 0.6, 0.6 + k * 0.3);
     // i soli scendono uno dietro l'altro
     const set = p < 0.62 ? 0 : p < 0.75 ? (p - 0.62) / 0.13 : p < 0.92 ? 1 : 1 - (p - 0.92) / 0.08;
-    sunA.position.y = 30 - set * 46; sunB.position.y = 24 - Math.min(1, set * 1.15) * 46; sunHA.position.y = sunA.position.y; sunHB.position.y = sunB.position.y;
+    sunA.position.y = 44 - set * 62; sunB.position.y = 58 - Math.min(1, set * 1.15) * 76; sunHA.position.y = sunA.position.y; sunHB.position.y = sunB.position.y;
     stars.material.opacity = night * 0.95; lampare.material.opacity = night;
   });
   // la luce di Luminos (di notte resta un blu profondo: a Luminos il buio vero non arriva mai)

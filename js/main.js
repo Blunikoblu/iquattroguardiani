@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612041911';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041911';
-import { h } from './util.js?v=202612041911';
-import { audio } from './audio.js?v=202612041911';
-import { Avatar, previewRenderer } from './avatars.js?v=202612041911';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041911';
-import { createDiario } from './diario.js?v=202612041911';
-import { createPowers } from './powers.js?v=202612041911';
-import { createAttivita } from './attivita.js?v=202612041911';
-import { createLuoghi } from './luoghi.js?v=202612041911';
-import { RUNE_CACCIA } from './rune.js?v=202612041911';
-import { testo } from './testi.js?v=202612041911';
-import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041911';
-import { createNet } from './net.js?v=202612041911';
-import { createUI } from './ui.js?v=202612041911';
+import { createFX } from './fx.js?v=202612041922';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041922';
+import { h } from './util.js?v=202612041922';
+import { audio } from './audio.js?v=202612041922';
+import { Avatar, previewRenderer } from './avatars.js?v=202612041922';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041922';
+import { createDiario } from './diario.js?v=202612041922';
+import { createPowers } from './powers.js?v=202612041922';
+import { createAttivita } from './attivita.js?v=202612041922';
+import { createLuoghi } from './luoghi.js?v=202612041922';
+import { RUNE_CACCIA } from './rune.js?v=202612041922';
+import { testo } from './testi.js?v=202612041922';
+import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041922';
+import { createNet } from './net.js?v=202612041922';
+import { createUI } from './ui.js?v=202612041922';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -300,7 +300,11 @@ function updateCamera(dt, zona) {
 // ---------- Luoghi: nome, nebbia, suoni ----------
 let myZone = 'marechiaro', areaT = 0, ambT = 0, ringT = 0;
 const fogCol = new THREE.Color();
+function paintRegion(zone) {
+  document.body.dataset.region = ['marechiaro', 'scogli'].includes(zone) ? 'costa' : ['grotta', 'lago', 'sala'].includes(zone) ? 'grotta' : 'luminos';
+}
 function onZoneChange(z, prev) {
+  paintRegion(z);
   const tag = $('areaTag'); tag.textContent = ZONES[z].nome.toUpperCase(); tag.classList.add('show'); clearTimeout(areaT); areaT = setTimeout(() => tag.classList.remove('show'), 2600);
   if (z === 'lago' && !secrets.data.luoghi.lago) ui.toast('La fessura si apre su un lago immobile. Quattro luci brillano sull’isolotto.');
   if (z === 'spiaggia') attivita.primaMarea();
@@ -438,7 +442,7 @@ function reportPanel(id) {
 }
 // uscita rapida: si chiude la connessione e nessuno ti vede più
 async function exitNow() {
-  ui.closePanel(); entered = false; $('viaggioBtn').hidden = true; player.enabled = false;
+  ui.closePanel(); entered = false; document.body.classList.remove('in-game'); $('viaggioBtn').hidden = true; player.enabled = false;
   try { await net.close(); } catch (e) {}
   document.body.append(h('div', { id: 'uscita' }, h('div', {}, h('h2', {}, 'Sei uscito da Luminos'), h('p', {}, 'Nessuno ti vede più. Il tuo taccuino resta salvato in questo browser.'),
     h('button', { class: 'go', type: 'button', onclick: () => location.reload() }, 'Rientra'))));
@@ -661,10 +665,7 @@ requestAnimationFrame(frame);
     $('introSignup').textContent = 'Avvisami quando esce il cartaceo';
     $('introCount').append(' ', h('a', { href: data.acquisto, target: '_blank', rel: 'noopener', style: 'color:#f5c56b' }, 'Vai all\'ebook'));
   }
-  if (data.estratto || data.kit) $('introSignup').parentElement.before(h('p', { style: 'margin:6px 0;font-size:15px' },
-    data.estratto ? h('a', { href: data.estratto, target: '_blank', rel: 'noopener', style: 'color:#f5c56b' }, 'Leggi gratis il primo capitolo') : null,
-    data.estratto && data.kit ? ' · ' : null,
-    data.kit ? h('a', { href: data.kit, target: '_blank', rel: 'noopener', style: 'color:#c9c2e0' }, 'Kit gratuito per insegnanti e bibliotecari') : null));
+  if (data.kit) $('introSignupRow').append(h('a', { class: 'link', href: data.kit, target: '_blank', rel: 'noopener' }, 'Kit didattico'));
 }
 
 // ---------- Volo d'apertura su Marechiaro (si salta toccando lo schermo) ----------
@@ -698,6 +699,7 @@ buildMe();
 audio.unlock();
 await flyover();
 entered = true;
+document.body.classList.add('in-game'); paintRegion(myZone);
 diaryReady = true;
 $('secretsBtn').hidden = false; powerBtn.hidden = false;
 attivita.mute = safety.mute;

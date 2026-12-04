@@ -13,23 +13,40 @@
 <meta property="og:url" content="https://blunikoblu.github.io/iquattroguardiani/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/copertina.jpg">
-<link rel="stylesheet" href="css/luminos.css?v=202612041911">
+<link rel="stylesheet" href="css/luminos.css?v=202612041922">
 </head>
 <body>
 <canvas id="scene" aria-label="Mondo in 3D di Luminos. Per una versione illustrata, scegli Esplora senza 3D nella schermata iniziale." role="img"></canvas>
 
 <div id="intro">
   <div id="intro1">
-    <img class="cop" src="img/copertina.jpg" alt="Copertina del libro" width="600" height="934">
-    <div class="k">I QUATTRO GUARDIANI</div>
-    <h1>Entra a Luminos</h1>
-    <p>Prima di aprire il libro, o dopo averlo chiuso, puoi camminarci dentro. Si parte dal molo di Marechiaro, ad agosto. Si prende il mare fino alla Grotta dei Sussurri, dove entrano in pochi. E oltre la grotta c'è un mondo dove la luce sta svanendo.</p>
-    <p class="countline" id="introCount"></p>
-    <p class="online" id="introOnline" hidden></p>
-    <p id="introStatus" role="status"></p>
-    <noscript><p>Per entrare nel gioco 3D, attiva JavaScript nel browser.</p></noscript>
-    <button class="go" id="go1" type="button" hidden>Entra</button>
-    <div id="introSignupRow" hidden><button class="link" id="introSignup" type="button">Avvisami delle prossime uscite</button></div>
+    <div class="intro-hero">
+      <div class="intro-copy">
+        <p class="intro-brand">I quattro Guardiani</p>
+        <h1>Entra a Luminos</h1>
+        <p class="intro-lead">Parti dal molo di Marechiaro, trova la Grotta dei Sussurri e cerca le quattro pietre. Oltre il lago ti aspetta un mondo sotto due soli.</p>
+        <p id="introStatus" role="status"></p>
+        <noscript><p>Per entrare nel gioco 3D, attiva JavaScript nel browser.</p></noscript>
+        <div class="intro-actions">
+          <button class="go" id="go1" type="button" hidden>Inizia l’avventura</button>
+          <a class="intro-excerpt" href="estratto.html">Leggi il primo capitolo</a>
+        </div>
+        <p class="online" id="introOnline" hidden></p>
+      </div>
+      <figure class="intro-art">
+        <img src="img/kit/spiaggia.jpg" alt="La spiaggia di sale davanti alle isole sospese, sotto un sole d’argento e uno d’oro" width="1000" height="563" fetchpriority="high">
+        <figcaption>La spiaggia di sale</figcaption>
+      </figure>
+    </div>
+    <div class="intro-book">
+      <img class="cop" src="img/copertina.jpg" alt="Copertina del libro" width="600" height="934">
+      <div>
+        <p class="intro-book-title">I Quattro Guardiani e il Regno Perduto della Luce</p>
+        <p class="intro-author">Un romanzo di Nicola Gobbini</p>
+        <p class="countline" id="introCount"></p>
+        <div id="introSignupRow" hidden><button class="link" id="introSignup" type="button">Avvisami delle prossime uscite</button></div>
+      </div>
+    </div>
     <details id="introGuide">
       <summary>Esplora senza 3D</summary>
       <p>Un giro illustrato nei luoghi del libro. La modalità multiplayer è disponibile nel gioco 3D.</p>
@@ -49,7 +66,6 @@
       </ul>
       <a href="estratto.html">Leggi il primo capitolo</a>
     </details>
-    <div class="author">«I quattro Guardiani e il regno perduto della Luce» · un romanzo di Nicola Gobbini</div>
   </div>
   <form id="intro2" hidden autocomplete="off">
     <h2>Scegli il tuo Guardiano</h2>
@@ -100,7 +116,7 @@
 <script type="module">
 const status = document.getElementById('introStatus');
 status.textContent = 'Sto preparando il mondo 3D…';
-import('./js/main.js?v=202612041911').catch(error => {
+import('./js/main.js?v=202612041922').catch(error => {
   console.error(error);
   if (!document.getElementById('go1').hidden) return;
   status.textContent = 'Il gioco 3D non si è avviato. Puoi aprire il percorso illustrato qui sotto.';
