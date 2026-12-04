@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202611222345';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202611222345';
-import { h } from './util.js?v=202611222345';
-import { audio } from './audio.js?v=202611222345';
-import { Avatar, previewRenderer } from './avatars.js?v=202611222345';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202611222345';
-import { createDiario } from './diario.js?v=202611222345';
-import { createPowers } from './powers.js?v=202611222345';
-import { createAttivita } from './attivita.js?v=202611222345';
-import { createLuoghi } from './luoghi.js?v=202611222345';
-import { RUNE_CACCIA } from './rune.js?v=202611222345';
-import { testo } from './testi.js?v=202611222345';
-import { createCollider, createPlayer } from './player.js?v=202611222345';
-import { createNet } from './net.js?v=202611222345';
-import { createUI } from './ui.js?v=202611222345';
+import { createFX } from './fx.js?v=202612041502';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041502';
+import { h } from './util.js?v=202612041502';
+import { audio } from './audio.js?v=202612041502';
+import { Avatar, previewRenderer } from './avatars.js?v=202612041502';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041502';
+import { createDiario } from './diario.js?v=202612041502';
+import { createPowers } from './powers.js?v=202612041502';
+import { createAttivita } from './attivita.js?v=202612041502';
+import { createLuoghi } from './luoghi.js?v=202612041502';
+import { RUNE_CACCIA } from './rune.js?v=202612041502';
+import { testo } from './testi.js?v=202612041502';
+import { createCollider, createPlayer } from './player.js?v=202612041502';
+import { createNet } from './net.js?v=202612041502';
+import { createUI } from './ui.js?v=202612041502';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -60,6 +60,7 @@ const hooks = {
   takeStone: id => takeStone(id),
   travel: where => travel(where),
   race: () => attivita.raceUse(),
+  rotta: () => attivita.rotta(),
   tide: () => { if (entered && zoneOf(player.pos.x, player.pos.z) === 'spiaggia') ui.toast('✨ Arriva la marea di luce! Dove passa, lascia il sale.'); },
 };
 const world = buildWorld(scene, data, hooks);

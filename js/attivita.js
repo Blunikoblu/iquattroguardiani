@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202611222345';
-import { tideState, zoneOf } from './world.js?v=202611222345';
-import { RUNE_CACCIA } from './rune.js?v=202611222345';
-import { drawRune } from './secrets.js?v=202611222345';
-import { testo } from './testi.js?v=202611222345';
-import { AVATARS } from './config.js?v=202611222345';
+import { h } from './util.js?v=202612041502';
+import { tideState, zoneOf } from './world.js?v=202612041502';
+import { RUNE_CACCIA } from './rune.js?v=202612041502';
+import { drawRune } from './secrets.js?v=202612041502';
+import { testo } from './testi.js?v=202612041502';
+import { AVATARS } from './config.js?v=202612041502';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -124,6 +124,71 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   powers.spot({ id: 'fontana-acqua', x: -6, z: 15.6, r: 3.5, who: ['marco'], shared: true, act: () => { jetT = 4; jet.visible = true; if (near(-6, 15.6, 6)) hooks.toast('💧 L\'acqua della fontana si alza in uno zampillo, alto e dritto, poi ricade.'); return true; } });
   animated.push((t, dt) => { if (jetT <= 0) return; jetT -= dt; const k = Math.min(1, (4 - jetT) * 2) * Math.min(1, jetT); jet.scale.set(1, 0.1 + k * 3.2, 1); jet.position.y = 1.2 + jet.scale.y / 2; if (jetT <= 0) jet.visible = false; });
 
+  // L'itinerario è un gioco di osservazione ispirato alla traversata, senza cronometro.
+  function rotta() {
+    const stops = [
+      { name: 'Passa al largo della Secca', x: 98, y: 125 },
+      { name: 'Doppia il promontorio', x: 222, y: 113 },
+      { name: 'Cerca la grotta dal mare', x: 303, y: 53 },
+    ];
+    const clues = [
+      'Tonino ha appena dato un consiglio. Dove conviene passare appena lasciato il molo?',
+      'La Secca è alle tue spalle. Che cosa nasconde la grotta alla vista di chi è ancora a Marechiaro?',
+      'Hai doppiato il promontorio. Da dove puoi vedere l’apertura bassa tra le rocce?',
+    ];
+    const mistakes = [
+      'Rileggi il consiglio di Tonino: è il primo tratto della rotta.',
+      'La grotta è ancora nascosta. Prima devi lasciare il promontorio alle spalle.',
+      'Sei già oltre il promontorio. Cerca l’ingresso dalla barca.',
+    ];
+    let step = 0;
+    const path = h('canvas', { class: 'rotta-mappa', width: 360, height: 170, 'aria-hidden': 'true' });
+    const hint = h('p', { role: 'status' }, clues[0]);
+    const choices = h('div', { class: 'menu rotta-scelte' });
+    const finish = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => ui.closePanel() }, 'Torna da Tonino');
+
+    function draw() {
+      const g = path.getContext('2d');
+      if (!g) return;
+      const sea = g.createLinearGradient(0, 0, 0, 170);
+      sea.addColorStop(0, '#377e92'); sea.addColorStop(1, '#173f61');
+      g.fillStyle = sea; g.fillRect(0, 0, 360, 170);
+      g.fillStyle = '#d1ae81'; g.strokeStyle = '#f1d2a3'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(360, 0); g.lineTo(360, 34);
+      g.bezierCurveTo(275, 34, 302, 81, 239, 70);
+      g.bezierCurveTo(210, 63, 225, 95, 169, 78);
+      g.bezierCurveTo(102, 59, 66, 22, 0, 35); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#23546a'; g.beginPath(); g.ellipse(82, 77, 29, 13, -0.22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff0c8'; g.font = '12px system-ui'; g.fillText('Marechiaro', 13, 23); g.fillText('Secca', 61, 81);
+      g.strokeStyle = '#f8db94'; g.lineWidth = 3; g.setLineDash([6, 5]);
+      g.beginPath(); g.moveTo(40, 37); stops.slice(0, step).forEach(({ x, y }) => g.lineTo(x, y)); g.stroke(); g.setLineDash([]);
+      stops.forEach(({ x, y }, i) => { g.fillStyle = i < step ? '#f8db94' : '#91c0cc'; g.beginPath(); g.arc(x, y, i < step ? 5 : 3, 0, Math.PI * 2); g.fill(); });
+    }
+
+    for (const i of [1, 2, 0]) {
+      const button = h('button', { type: 'button', onclick: () => {
+        if (i !== step) { hint.textContent = mistakes[step]; return; }
+        step++; draw();
+        if (step === stops.length) {
+          hint.textContent = 'Hai trovato l’ingresso della grotta. Quando vuoi salpare, la barca di Marco è legata al molo.';
+          choices.hidden = true; finish.hidden = false; finish.focus(); diario.badge('rotta');
+        } else {
+          hint.textContent = clues[step];
+          button.disabled = true;
+          choices.querySelector('button:not(:disabled)').focus();
+          audio.pop();
+        }
+      } }, stops[i].name);
+      choices.append(button);
+    }
+
+    draw();
+    ui.closePanel();
+    ui.openPanel([h('h2', {}, 'La rotta per la grotta'),
+      h('p', {}, 'Scegli in che ordine affrontare i tre passaggi. La rotta si disegna sulla carta man mano che scegli.'),
+      path, hint, choices, finish], { label: 'La rotta per la grotta' });
+  }
+
   // ---------------------------------------------------------------- inviti (senza chat: solo pulsanti)
   const invBox = h('div', { id: 'invito', hidden: true, role: 'dialog', 'aria-live': 'polite' }); document.body.append(invBox);
   let invT = 0;
@@ -151,14 +216,16 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   function raceUse() {
     ui.closePanel();
     if (race && !race.done) { hooks.toast('C\'è già una gara in corso.'); return; }
-    if (net.online && othersInMarechiaro() > 0 && !mute) {
-      ui.openPanel([h('h2', {}, 'La gara al molo'), h('p', {}, 'Dalla fontana al palo in fondo al molo. Puoi correre da solo o sfidare i Guardiani che sono a Marechiaro.'),
-        h('div', { class: 'menu' },
-          h('button', { type: 'button', onclick: () => { ui.closePanel(); startSolo(); } }, '🏃 Corri da solo', h('small', {}, 'parti subito')),
-          h('button', { type: 'button', onclick: () => { ui.closePanel(); callRace(); } }, '🏁 Sfida gli altri', h('small', {}, 'partenza insieme tra 10 secondi')))], { label: 'La gara al molo' });
-    } else startSolo();
+    const inCompagnia = net.online && othersInMarechiaro() > 0 && !mute;
+    ui.openPanel([h('h2', {}, 'La gara al molo'),
+      h('p', {}, 'Dalla fontana al palo in fondo al molo. Al via segui le frecce dorate.'),
+      h('div', { class: 'menu' },
+        h('button', { type: 'button', onclick: () => { ui.closePanel(); startSolo(); } }, 'Corri da solo', h('small', {}, 'Partenza tra 3 secondi')),
+        inCompagnia ? h('button', { type: 'button', onclick: () => { ui.closePanel(); callRace(); } }, 'Sfida gli altri', h('small', {}, 'Partenza tra 10 secondi')) : null)], { label: 'La gara al molo' });
   }
-  function startSolo() { race = { id: 'solo', solo: true, running: true, t0: now(), results: new Map() }; bigText('Via!'); audio.coin(); hooks.toast('Corri fino al palo in fondo al molo. (Maiusc per correre più forte)'); }
+  function startSolo() {
+    race = { id: 'solo', solo: true, at: now() + 3, joined: true, results: new Map() };
+  }
   function callRace() {
     const id = raceId(); race = { id, at: now() + 10, joined: true, results: new Map(), host: true };
     net.act('gara', { c: 'call', r: id, in: 10 });
@@ -192,7 +259,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
       chip.hidden = !race.joined; if (race.joined) chip.textContent = `🏁 Gara: partenza tra ${Math.max(0, Math.ceil(left))} s · resta vicino alla fontana`;
       if (race.joined && left <= 3 && left > 0) { const n = Math.ceil(left); if (n !== race.last) { race.last = n; bigText(String(n)); audio.pop(); } }
       if (left <= 0) {
-        chip.hidden = true;
+        chip.hidden = true; race.at = null;
         if (race.joined && Math.hypot(p.x - FX, p.z - FZ) < 4.5) { race.running = true; race.t0 = now(); bigText('Via!'); audio.coin(); }
         else { if (race.joined) hooks.toast('Eri troppo lontano dalla fontana: la gara è partita senza di te.'); race.done = true; }
       }
@@ -444,7 +511,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   }
 
   return {
-    groundAt, onFall, raceUse, onAct,
+    groundAt, onFall, raceUse, rotta, onAct,
     requestState() { net.act('st?', {}); },
     set mute(v) { mute = v; }, get mute() { return mute; },
     nearAbitante: (x, z) => abitanti.some(a => Math.hypot(a.x - x, a.z - z) < 2.6),

@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202611222345';
-import { h, wrapText } from './util.js?v=202611222345';
-import { Avatar } from './avatars.js?v=202611222345';
-import { drawRune } from './secrets.js?v=202611222345';
+import { AVATARS } from './config.js?v=202612041502';
+import { h, wrapText } from './util.js?v=202612041502';
+import { Avatar } from './avatars.js?v=202612041502';
+import { drawRune } from './secrets.js?v=202612041502';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -250,20 +250,69 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 9; i++) { const b = mesh(gullGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), 0, 0, 0, gM); gulls.push({ b, r: rnd(6, 20), s: rnd(0, 6), y: rnd(7, 14), v: rnd(0.15, 0.35), cx: rnd(-15, 15), cz: rnd(-10, 6) }); }
   animated.push(t => { if (!gM.visible) return; for (const o of gulls) { const a = t * o.v + o.s; o.b.position.set(o.cx + Math.cos(a) * o.r, o.y + Math.sin(t * 1.3 + o.s) * 0.4, o.cz + Math.sin(a) * o.r); o.b.rotation.y = -a; o.b.scale.y = 1 + Math.sin(t * 6 + o.s) * 0.5; } });
   // il molo di legno, con i pali
-  const planks = canvasTex(128, 512, (g, w, hh) => { for (let i = 0; i < 32; i++) { g.fillStyle = i % 2 ? '#9a7450' : '#8a6644'; g.fillRect(0, i * 16, w, 15); g.fillStyle = '#5a4128'; g.fillRect(0, i * 16 + 15, w, 1); } });
+  const planks = canvasTex(256, 512, (g, w, hh) => {
+    const tones = ['#a88462', '#967352', '#b08c6b', '#a17a55', '#937051'];
+    for (let y = 0; y < hh; y += 16) {
+      const row = y / 16;
+      g.fillStyle = tones[(row * 7) % tones.length]; g.fillRect(0, y, w, 16);
+      g.fillStyle = '#533c2a'; g.fillRect(0, y + 15, w, 1);
+      g.fillStyle = 'rgba(255,230,184,.23)'; g.fillRect(0, y + 1, w, 1);
+      for (let i = 0; i < 7; i++) {
+        const x = (row * 43 + i * 59) % w, yy = y + 3 + (row * 3 + i * 5) % 10;
+        g.strokeStyle = i % 2 ? 'rgba(83,60,42,.20)' : 'rgba(255,228,190,.18)';
+        g.beginPath(); g.moveTo(x, yy); g.quadraticCurveTo(x + 33, yy + (i % 3) - 1, x + 70, yy); g.stroke();
+      }
+      g.fillStyle = '#594c40';
+      for (const x of [9, w - 9]) { g.beginPath(); g.arc(x, y + 7, 1.4, 0, Math.PI * 2); g.fill(); }
+    }
+  });
   mesh(new THREE.BoxGeometry(3.2, 0.25, 12.8), new THREE.MeshLambertMaterial({ map: planks }), 0, -0.12, 6.3, gM);
   for (let z = 0.2; z < 12.5; z += 2.05) for (const x of [-1.5, 1.5]) mesh(new THREE.CylinderGeometry(0.13, 0.13, 2.2, 6), lam(0x5a4128), x, 0.0, z, gM);
   // il palo in fondo al molo: il traguardo delle gare di Sophia
   const palo = mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.6, 7), lam(0x6a4a2c), 1.35, 0.55, 0.35, gM); solidR(1.35, 0.35, 0.2);
-  // reti stese e barche
-  for (const [x, z] of [[-8, 13], [9.5, 13.2]]) { const n = mesh(new THREE.IcosahedronGeometry(0.8, 1), lam(0x7a8a6a), x, 0.2, z, gM); n.scale.set(1.4, 0.35, 1); solidR(x, z, 1); }
+  // Reti piegate sulla banchina e barche con fasciame, bordo e panche.
+  for (const [x, z] of [[-8, 13], [9.5, 13.2]]) {
+    const n = mesh(new THREE.IcosahedronGeometry(0.8, 1), lam(0x7a8a6a), x, 0.2, z, gM);
+    n.scale.set(1.4, 0.35, 1); solidR(x, z, 1);
+  }
   const boats = [];
+  const hullOutline = [
+    [0, -2.55], [0.45, -1.88], [0.69, -1.12], [0.76, 0.28], [0.65, 1.42], [0.40, 1.79],
+    [-0.40, 1.79], [-0.65, 1.42], [-0.76, 0.28], [-0.69, -1.12], [-0.45, -1.88],
+  ];
+  const hullPositions = [];
+  const hullBands = [[0.59, -0.07], [0.94, 0.30], [1, 0.45], [0.90, 0.45], [0.53, 0.12]];
+  for (let band = 0; band < hullBands.length - 1; band++) {
+    for (let i = 0; i < hullOutline.length; i++) {
+      const j = (i + 1) % hullOutline.length;
+      for (const [k, edge] of [[i, band], [j, band], [j, band + 1], [i, band], [j, band + 1], [i, band + 1]]) {
+        const [x, z] = hullOutline[k], [width, y] = hullBands[edge];
+        hullPositions.push(x * width, y + Math.max(0, -z - 1.65) * 0.17, z);
+      }
+    }
+  }
+  const hullGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(hullPositions, 3));
+  hullGeo.computeVertexNormals();
+  for (let i = 0; i < hullBands.length - 1; i++) hullGeo.addGroup(i * hullOutline.length * 6, hullOutline.length * 6, i);
+  const hullFloor = new THREE.ShapeGeometry(new THREE.Shape(hullOutline.map(([x, z]) => new THREE.Vector2(x * 0.56, -z)))).rotateX(-Math.PI / 2);
   function boat(x, z, col, ry, parent, lampara) {
     const g = new THREE.Group(); g.position.set(x, -0.3, z); g.rotation.y = ry; parent.add(g);
-    box(1.4, 0.5, 3.6, col, 0, 0.1, 0, g); box(1.1, 0.35, 3.0, 0xe8e0cf, 0, 0.3, 0, g); box(1.5, 0.1, 3.7, 0x6a4a2c, 0, 0.42, 0, g);
-    box(1.1, 0.06, 0.25, 0x6a4a2c, 0, 0.42, -0.5, g); box(1.1, 0.06, 0.25, 0x6a4a2c, 0, 0.42, 0.7, g);
-    const prow = mesh(new THREE.ConeGeometry(0.7, 1.1, 4), lam(col), 0, 0.1, -2.25, g); prow.rotation.set(-Math.PI / 2, Math.PI / 4, 0); prow.scale.set(1, 1, 0.45);
-    if (lampara) { box(0.05, 0.7, 0.05, 0x3a2a20, 0, 0.8, -1.7, g); box(0.4, 0.05, 0.05, 0x3a2a20, 0, 1.15, -1.7, g); mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 8), lam(0x8a8a80), 0.18, 1.0, -1.7, g); }
+    const painted = lam(col, { side: THREE.DoubleSide }), wood = lam(0x997552, { side: THREE.DoubleSide });
+    mesh(hullGeo, [painted, painted, wood, lam(0xceb492, { side: THREE.DoubleSide })], 0, 0, 0, g);
+    mesh(hullFloor, wood, 0, 0.13, 0, g);
+    for (const [zSeat, width] of [[-1.10, 1.17], [-0.16, 1.35], [0.76, 1.25]]) box(width, 0.08, 0.27, 0x7c583b, 0, 0.36, zSeat, g);
+    if (lampara) {
+      box(0.045, 0.7, 0.045, 0x3a2a20, 0, 0.77, -1.7, g);
+      box(0.34, 0.045, 0.045, 0x3a2a20, 0, 1.11, -1.7, g);
+      mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.20, 8), lam(0x62726a), 0.15, 0.98, -1.7, g);
+      mesh(new THREE.ConeGeometry(0.14, 0.11, 8), lam(0x4b4032), 0.15, 1.1, -1.7, g);
+      mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.045, 8), lam(0x4b4032), 0.15, 0.87, -1.7, g);
+      for (const side of [-1, 1]) {
+        const oar = new THREE.Group(); oar.position.set(side * 0.47, 0.46, 0.1); oar.rotation.y = side * 0.10; g.add(oar);
+        mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.45, 6), wood, 0, 0, 0, oar).rotation.x = Math.PI / 2;
+        box(0.17, 0.035, 0.43, 0xac835c, 0, 0, 0.86, oar);
+      }
+    }
     const b = { g, s: rnd(0, 6), y: -0.3 }; boats.push(b); return b;
   }
   const marcoBoat = boat(2.75, 3.2, 0xe8e4da, 0, gM, true);
@@ -278,13 +327,22 @@ export function buildWorld(scene, data, hooks) {
   // Tonino, che rammenda le reti seduto su una cassa
   box(0.7, 0.45, 0.6, 0x7a5a3a, -2.9, 0.22, 13.4, gM); solid(-2.9, 13.4, 1.6, 1.4);
   npc('tonino', -2.9, 13.4, Math.PI * 0.85, { parent: gM, seated: true, lines: ['«Buona marea.»', '♪ … ♪'] });
-  const tNet = mesh(new THREE.IcosahedronGeometry(0.6, 1), lam(0x8a9a7a), -2.3, 0.15, 12.8, gM); tNet.scale.set(1.3, 0.3, 1);
+  const netVertices = [];
+  const netPoint = (i, j) => [-2.22 + (i - 5) * 0.125, 0.06 + (1 - j / 8) * (0.32 - Math.abs(i - 5) * 0.041), 12.52 + j * 0.12 + (i % 2) * 0.055];
+  for (let j = 0; j < 8; j++) for (let i = 0; i <= 10; i++) {
+    const next = i + (j % 2 === 0 ? 1 : -1);
+    netVertices.push(...netPoint(i, j), ...netPoint(i, j + 1));
+    if (next >= 0 && next <= 10) netVertices.push(...netPoint(i, j), ...netPoint(next, j + 1));
+  }
+  const netGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(netVertices, 3));
+  gM.add(new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: 0x7d8261 })));
   add({ id: 'tonino', name: 'Il vecchio Tonino', pos: [-2.9, 0.9, 13.4], radius: 2.3, markerY: 2.3, desc: 'Rammenda le reti al sole.',
     open: () => [h('h2', {}, 'Il vecchio Tonino'),
       h('p', {}, 'Rammenda le reti al sole e canticchia un motivo senza parole, sempre lo stesso, che nessuno gli ha mai sentito finire.'),
       h('p', { class: 'quote' }, '«Buona marea», dice senza alzare la testa.'),
       h('p', {}, 'È il saluto dei vecchi di Marechiaro, quello che si dice a chiunque prenda il mare. Nessuno sa più da dove venga.'),
-      h('p', { class: 'quote' }, '«E girate al largo dalla Secca.»')] });
+      h('p', { class: 'quote' }, '«E girate al largo dalla Secca.»'),
+      h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => hooks.rotta() }, 'Traccia la rotta'))] });
   // il forno di Donna Rosa
   box(7, 4.2, 4, white, -8.5, 2.1, 21.2, gM); box(1.4, 2.2, 0.06, lam(0x5a3a22), -8.5, 1.1, 19.17, gM);
   box(1.6, 0.9, 0.05, glow(0xffc070), -6.2, 1.6, 19.17, gM); sign(2.6, 0.7, plaque('FORNO', ['di Donna Rosa'], 400, 140, '#7a4a22', 'rgba(250,244,230,.97)'), -8.5, 2.9, 19.14, 0, gM);
@@ -354,9 +412,39 @@ export function buildWorld(scene, data, hooks) {
   box(38.6, 26, 10, cliff, GX - 20.7, 12, 10, gG); box(38.6, 26, 10, cliff, GX + 20.7, 12, 10, gG); box(2.8, 22.6, 10, cliff, GX, 13.7, 10, gG); // la parete, con l'apertura bassa
   box(24, 3, 8, cliffDark, GX, -1, 19, gG); // lo scoglio dell'approdo
   for (let i = 0; i < 18; i++) { const r = mesh(new THREE.DodecahedronGeometry(srnd(0.8, 2), 0), cliffDark, GX + srnd(-12, 12), srnd(-0.3, 0.6), 22.5 + srnd(0, 3), gG); r.scale.y = 0.6; }
-  for (let i = 0; i < 14; i++) { const r = mesh(new THREE.DodecahedronGeometry(srnd(1.5, 3.5), 0), cliff, GX + srnd(-30, 30), srnd(2, 22), 15.4, gG); }
-  // alghe all'imboccatura
-  for (let x = -1.3; x <= 1.3; x += 0.3) { const l = srnd(0.25, 0.6); box(0.05, l, 0.03, lam(0x3a6a3a), GX + x, 2.4 - l / 2, 15.35, gG); }
+  // I banchi di roccia seguono la costa e lasciano libero il varco.
+  const rockGeometry = new THREE.DodecahedronGeometry(1, 0);
+  const rockMaterial = new THREE.MeshLambertMaterial({ flatShading: true });
+  const strata = new THREE.InstancedMesh(rockGeometry, rockMaterial, 92);
+  const rock = new THREE.Object3D();
+  const rockColors = [0x938776, 0x9e8e7c, 0x746e64, 0x645e55, 0x807564].map(color => new THREE.Color(color));
+  function placeRock(i, x, y, z, sx, sy, sz) {
+    rock.position.set(x, y, z); rock.rotation.set(0.12 * Math.sin(i), 0.35 * Math.cos(i * 2), 0.11);
+    rock.scale.set(sx, sy, sz); rock.updateMatrix();
+    strata.setMatrixAt(i, rock.matrix); strata.setColorAt(i, rockColors[i % rockColors.length]);
+  }
+  for (let i = 0; i < 92; i++) {
+    const row = Math.floor(i / 23), col = i % 23 - 11, side = col < 0 ? -1 : 1;
+    const x = GX + col * 3.25 + 0.32 * Math.sin(i * 7);
+    if (col === 0 && row === 0) continue;
+    const width = Math.abs(col) === 1 && row === 0 ? 1.55 : 2.45;
+    placeRock(i, x + (Math.abs(col) === 1 && row === 0 ? 0.4 * side : 0), 2.5 + row * 5.8, 15.1 + 0.5 * Math.sin(i * 13), width, 3.15, 1.5);
+  }
+  placeRock(11, GX, -20, 15, 0.01, 0.01, 0.01);
+  gG.add(strata);
+
+  // Alghe basse sulle rocce umide, disposte ai lati dell'ingresso.
+  const weedGeo = new THREE.PlaneGeometry(0.12, 1, 1, 4);
+  const weeds = [];
+  const weedMaterials = [0x3a583c, 0x4b6742, 0x354736].map(color => lam(color, { side: THREE.DoubleSide }));
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const height = 0.27 + (i % 5) * 0.09;
+    const blade = mesh(weedGeo, weedMaterials[i % 3], GX + side * (1.55 + (i % 7) * 0.10), 0.52 + height / 2, 15.75 + (i % 4) * 0.12, gG);
+    blade.scale.y = height; blade.rotation.y = i * 1.85;
+    weeds.push(blade);
+  }
+  animated.push(t => { if (gG.visible) weeds.forEach((blade, i) => { blade.rotation.z = Math.sin(t * 0.8 + i * 0.6) * 0.25; }); });
   // l'interno: buio, soffitto a vista solo nel tunnel
   const tunnelWall = lam(0x3a3634), salt = lam(0xcfd8e0);
   box(1, 3, 12.6, tunnelWall, GX - 1.8, 1.5, 10.1, gG); box(1, 3, 12.6, tunnelWall, GX + 1.8, 1.5, 10.1, gG); box(4.6, 1, 12.6, tunnelWall, GX, 2.9, 10.1, gG);
@@ -410,7 +498,18 @@ export function buildWorld(scene, data, hooks) {
     open: () => [h('h2', {}, 'Il lago di cristallo'), h('p', {}, 'Le pareti brillano: migliaia di piccoli cristalli, come il mare di notte quando ci passa sopra una lampara. Il soffitto è così alto che le torce non ci arrivano.'),
       h('p', {}, 'Giulia sfiora la parete e, per abitudine, si porta la punta del dito alla lingua, come fa con gli scogli.'), h('p', { class: 'quote' }, '«È sale. Sale che brilla di luce propria.»')] });
   // il lago, fermo e limpido: si cammina sull'acqua
-  const lake = mesh(new THREE.CircleGeometry(11, 40), new THREE.MeshLambertMaterial({ color: 0x5fb8e8, emissive: 0x1a4a6a, transparent: true, opacity: 0.85 }), GX, 0.02, CZ, gG); lake.rotation.x = -Math.PI / 2;
+  const lakeTex = canvasTex(256, 256, (g, w, hh) => {
+    const gradient = g.createRadialGradient(w / 2, hh / 2, 0, w / 2, hh / 2, w / 2);
+    gradient.addColorStop(0, 'rgba(58,125,170,.82)');
+    gradient.addColorStop(0.65, 'rgba(73,170,196,.67)');
+    gradient.addColorStop(0.94, 'rgba(134,211,217,.40)');
+    gradient.addColorStop(1, 'rgba(134,211,217,0)');
+    g.fillStyle = gradient; g.fillRect(0, 0, w, hh);
+  });
+  const lake = mesh(new THREE.CircleGeometry(11, 48), new THREE.MeshLambertMaterial({
+    map: lakeTex, emissive: 0x153b55, transparent: true, opacity: 0.72, depthWrite: false,
+  }), GX, 0.02, CZ, gG);
+  lake.rotation.x = -Math.PI / 2;
   for (let i = 0; i < 40; i++) { const a = rnd(0, 6.28), r = rnd(2, 10.5); mesh(new THREE.DodecahedronGeometry(rnd(0.08, 0.25), 0), lam(0x8a8a96), GX + Math.cos(a) * r, -0.08, CZ + Math.sin(a) * r, gG); }
   const caveLight = new THREE.PointLight(0x9fd8ff, 14, 26, 1.3); caveLight.position.set(GX, 6, CZ); gG.add(caveLight);
   // l'isola, poco più grande di una barca, con le quattro pietre in cerchio

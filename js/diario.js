@@ -2,8 +2,8 @@
 // Tutto resta solo in questo browser (localStorage): nessun account, nessun invio in rete.
 // Mantiene la chiave storica 'lu_scoperte' per chi aveva già trovato dei segreti.
 import * as THREE from 'three';
-import { h } from './util.js?v=202611222345';
-import { SECRETS, drawRune } from './secrets.js?v=202611222345';
+import { h } from './util.js?v=202612041502';
+import { SECRETS, drawRune } from './secrets.js?v=202612041502';
 
 const LUOGO = { marechiaro: 'Marechiaro', grotta: 'Grotta dei Sussurri', luminos: 'Luminos', cammini: 'I quattro cammini' };
 
@@ -48,6 +48,7 @@ export const DISTINTIVI = [
   { id: 'primo', nome: 'Primo segreto', ico: '🔎', desc: 'Hai trovato il tuo primo segreto.' },
   { id: 'pietra', nome: 'La pietra ti ha scelto', ico: '💠', desc: 'Hai preso una pietra sull\'isola del lago.' },
   { id: 'poteri', nome: 'Quattro doni', ico: '🌟', desc: 'Hai usato il potere di tutti e quattro i Guardiani.' },
+  { id: 'rotta', nome: 'Buona marea', ico: '⚓', desc: 'Hai tracciato la rotta da Marechiaro alla Grotta dei Sussurri.' },
   { id: 'gara', nome: 'Gara al molo', ico: '🏃', desc: 'Hai corso dalla fontana al palo del molo.' },
   { id: 'vincitore', nome: 'Primo al palo', ico: '🥇', desc: 'Hai vinto una gara contro altri Guardiani.' },
   { id: 'marea', nome: 'Marea di luce', ico: '🌅', desc: 'Hai raccolto i cristalli della marea insieme agli altri.' },

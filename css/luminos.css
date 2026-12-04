@@ -45,7 +45,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .who .acts button{background:#12102a;border:1px solid #363158;border-radius:6px;color:#ecebe6;padding:6px 9px;font:13px ui-sans-serif,system-ui}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .menu button,.menu a{background:#12102a;border:1px solid #363158;border-radius:10px;color:#ecebe6;padding:14px 12px;font:600 15px/1.25 ui-sans-serif,system-ui;text-align:left;text-decoration:none}
-.menu button:hover,.menu a:hover{border-color:#f5c56b}
+.menu button:enabled:hover,.menu a:hover{border-color:#f5c56b}
 .menu button small,.menu a small{display:block;color:#8a877e;font-weight:400;font-size:12.5px;margin-top:3px}
 .toast.found{border-left-color:#fac775}
 
@@ -226,3 +226,7 @@ html.rec .hud,html.rec #emoteBox,html.rec #powerBtn,html.rec #jumpBtn,html.rec #
 #intro .cop{display:block;width:84px;height:auto;margin:0 auto 18px;border-radius:4px;box-shadow:0 10px 28px rgba(0,0,0,.55)}
 @media (max-height:700px){#intro .cop{width:60px;margin-bottom:12px}}
 @media (max-height:560px){#intro .cop{display:none}}
+
+.rotta-mappa{display:block;width:100%;height:auto;margin:0 0 14px;border:1px solid #536a81;border-radius:8px}
+.rotta-scelte{grid-template-columns:1fr}
+.rotta-scelte button:disabled{opacity:.55;cursor:default}
