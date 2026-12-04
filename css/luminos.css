@@ -292,3 +292,15 @@ body:not(.in-game) :is(.hud,#netStatus,#areaTag,#cross,#help,#emoteBox,#joy,#jum
 #attChip{max-width:calc(100vw - 20px)}
 @media (max-width:650px){#areaTag{top:auto;bottom:218px;width:max-content;max-width:90vw;text-align:center}#attChip{top:116px}}
 @media (max-height:520px) and (orientation:landscape){#attChip{top:62px}#areaTag{bottom:64px}}
+
+@media (pointer:coarse){
+  #joy{left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom))}
+  #emoteBox{right:max(12px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
+  #jumpBtn{right:calc(80px + env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
+  #prompt{width:max-content;max-width:min(86vw,440px);min-height:44px;bottom:calc(144px + env(safe-area-inset-bottom))}
+  #help{display:none}
+}
+@media (max-height:520px) and (orientation:landscape) and (pointer:coarse){
+  #joy{width:94px;height:94px}
+  #prompt{bottom:calc(18px + env(safe-area-inset-bottom));max-width:48vw}
+}
