@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612041502';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041502';
-import { h } from './util.js?v=202612041502';
-import { audio } from './audio.js?v=202612041502';
-import { Avatar, previewRenderer } from './avatars.js?v=202612041502';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041502';
-import { createDiario } from './diario.js?v=202612041502';
-import { createPowers } from './powers.js?v=202612041502';
-import { createAttivita } from './attivita.js?v=202612041502';
-import { createLuoghi } from './luoghi.js?v=202612041502';
-import { RUNE_CACCIA } from './rune.js?v=202612041502';
-import { testo } from './testi.js?v=202612041502';
-import { createCollider, createPlayer } from './player.js?v=202612041502';
-import { createNet } from './net.js?v=202612041502';
-import { createUI } from './ui.js?v=202612041502';
+import { createFX } from './fx.js?v=202612041526';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041526';
+import { h } from './util.js?v=202612041526';
+import { audio } from './audio.js?v=202612041526';
+import { Avatar, previewRenderer } from './avatars.js?v=202612041526';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041526';
+import { createDiario } from './diario.js?v=202612041526';
+import { createPowers } from './powers.js?v=202612041526';
+import { createAttivita } from './attivita.js?v=202612041526';
+import { createLuoghi } from './luoghi.js?v=202612041526';
+import { RUNE_CACCIA } from './rune.js?v=202612041526';
+import { testo } from './testi.js?v=202612041526';
+import { createCollider, createPlayer } from './player.js?v=202612041526';
+import { createNet } from './net.js?v=202612041526';
+import { createUI } from './ui.js?v=202612041526';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -140,16 +140,16 @@ const net = createNet({
   onPeerUpdate: (id, meta) => {
     const o = others.get(id); if (!o) return;
     if (o.meta.av !== meta.av) {
-      const vis = o.av.g.visible, pos = o.av.g.position.clone(), rot = o.av.g.rotation.y, keep = { x: o.x, z: o.z, r: o.r, has: o.has };
+      const vis = o.av.g.visible, pos = o.av.g.position.clone(), rot = o.av.g.rotation.y, keep = { x: o.x, y: o.y, z: o.z, r: o.r, pose: o.pose, has: o.has, seen: o.seen, metT: o.metT };
       removeOther(id); addOther(id, meta);
       const n = others.get(id); Object.assign(n, keep); n.av.g.position.copy(pos); n.av.g.rotation.y = rot; n.av.g.visible = vis;
     } else { if (o.meta.nick !== meta.nick) o.av.setNick(meta.nick); o.meta = meta; }
   },
   onPeerLeave: (id, meta, silent) => { removeOther(id); if (!silent && entered) { ui.toast(`${meta.nick} è tornato a Marechiaro`, 'leave'); audio.leave(); } },
-  onPos: (id, x, z, r, y) => {
+  onPos: (id, x, z, r, y, pose) => {
     const o = others.get(id); if (!o) return;
     if (!o.has || Math.hypot(x - o.av.g.position.x, z - o.av.g.position.z) > 4) { o.av.g.position.set(x, y, z); o.av.g.rotation.y = r; }
-    o.x = x; o.z = z; o.r = r; o.y = y; o.has = true; o.seen = performance.now(); o.av.g.visible = !safety.hidden.has(id) && !safety.hideAll;
+    o.x = x; o.z = z; o.r = r; o.y = y; o.pose = pose; o.has = true; o.seen = performance.now(); o.av.g.visible = !safety.hidden.has(id) && !safety.hideAll;
   },
   onAct: (id, k, d) => {
     const o = others.get(id); if (!o) return;
@@ -254,11 +254,13 @@ function setView(v) {
 }
 $('cross').classList.toggle('third', viewMode === 'terza');
 const camTarget = new THREE.Vector3(), camWant = new THREE.Vector3();
-let camDist = 1;
+let camDist = 1, camFloor = 0;
 function updateCamera(dt, zona) {
   const p = player.pos, yaw = player.yaw;
+  const floor = riding ? riding.b.g.position.y + 0.30 : player.y;
+  camFloor = Math.abs(floor - camFloor) > 2.5 ? floor : camFloor + (floor - camFloor) * (1 - Math.exp(-dt * 14));
   if (viewMode === 'prima' || !entered) {
-    camera.position.set(p.x, 1.45 + player.bob, p.z);
+    camera.position.set(p.x, camFloor + (riding ? 1.12 : 1.45) + (reduceMotion ? 0 : player.bob), p.z);
     camera.rotation.set(player.pitch, yaw, 0);
     me.g.visible = false;
     return;
@@ -267,14 +269,14 @@ function updateCamera(dt, zona) {
   const portrait = camera.aspect < 0.85, tight = zona === 'grotta' || zona === 'ponte';
   const pitch = THREE.MathUtils.clamp((portrait ? 0.38 : 0.28) - player.pitch * 0.7, -0.15, 1.05);
   const dist = (portrait ? 4.6 : 3.8) * (tight ? 0.9 : 1);
-  camTarget.set(p.x, riding ? 0.9 : 1.25, p.z);
+  camTarget.set(p.x, camFloor + (riding ? 0.9 : 1.25), p.z);
   camWant.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
   // nelle Caverne la camera non passa attraverso le pareti di roccia
   let f = 1;
   if (zona === 'grotta' && !riding) for (; f > 0.25; f -= 0.05) { const x = camTarget.x + (camWant.x - camTarget.x) * f, z = camTarget.z + (camWant.z - camTarget.z) * f; if (collider.open(x, z, -0.4)) break; }
   camDist += (f - camDist) * Math.min(1, dt * 10);
   camera.position.lerpVectors(camTarget, camWant, camDist);
-  if (camDist < 0.9) camera.position.y += (1 - camDist) * 2.5;
+  if (camDist < 0.9) camera.position.y += (1 - camDist) * 0.65;
   camera.lookAt(camTarget.x - Math.sin(yaw) * 1.4, camTarget.y + (portrait ? 0.45 : 0.3), camTarget.z - Math.cos(yaw) * 1.4);
 }
 
@@ -291,7 +293,7 @@ function onZoneChange(z, prev) {
 
 
 // ---------- Viaggi: la barca, l'arco di luce ----------
-let riding = null, race = null;
+let riding = null;
 const fade = h('div', { id: 'fade', 'aria-hidden': 'true' }); document.body.append(fade);
 function fadeTo(mid, color = '#ffffff') {
   fade.style.background = color; fade.classList.add('on');
@@ -304,13 +306,15 @@ function takeStone(id) {
   if (!world.archOpen) { world.openArch(); audio.light(); setTimeout(() => ui.toast('La superficie del lago si solleva in un arco di luce. Oltre l\'arco c\'è una spiaggia bianca, sotto due soli.'), 900); }
 }
 // la traversata: da Marechiaro si esce in barca, si gira al largo e si doppia il promontorio
-const RIDE = [[2.75, 3.2], [3.5, -8], [9, -24], [24, -40], [44, -50], [64, -52]];
+const RIDE = new THREE.CatmullRomCurve3(
+  [[2.75, 3.2], [3.5, -8], [9, -24], [24, -40], [44, -50], [64, -52]].map(([x, z]) => new THREE.Vector3(x, 0, z)),
+);
+const ridePosition = new THREE.Vector3(), rideTangent = new THREE.Vector3(), seatPosition = new THREE.Vector3();
 function travel(where) {
-  ui.closePanel(); race = null;
+  ui.closePanel();
   if (where === 'grotta') {
     const b = world.marcoBoat; b.riding = true;
-    riding = { t: 0, dur: 9, b, dolT: 0 };
-    me.setSeated(true);
+    riding = { t: 0, dur: 12, b };
     ui.toast('Prendete il mare. Marco segue la costa: le correnti le sente nei remi.');
     return;
   }
@@ -324,31 +328,28 @@ function travel(where) {
   if (where === 'belvedere') { fadeTo(() => player.teleport(439, 21.8, Math.PI), '#fff6e0'); return; }
   if (where === 'marechiaro') { fadeTo(() => { const q = world.points.marechiaro; player.teleport(q.x, q.z, q.yaw); ui.toast('«Buona marea», dice Tonino, come dice a chiunque torni dal mare.'); }, '#e8f4ff'); }
 }
-function ridePoint(k, out) {
-  const n = RIDE.length - 1, f = Math.min(n - 0.0001, k * n), i = Math.floor(f), u = f - i;
-  out.x = RIDE[i][0] + (RIDE[i + 1][0] - RIDE[i][0]) * u; out.z = RIDE[i][1] + (RIDE[i + 1][1] - RIDE[i][1]) * u; return out;
-}
-const _rp = { x: 0, z: 0 }, _rq = { x: 0, z: 0 };
 function rideStep(dt, time) {
-  const r = riding; r.t += dt; const k = Math.min(1, r.t / r.dur), e = k * k * (3 - 2 * k);
-  ridePoint(e, _rp); ridePoint(Math.min(1, e + 0.02), _rq);
-  const yaw = Math.atan2(-(_rq.x - _rp.x), -(_rq.z - _rp.z));
-  r.b.g.position.set(_rp.x, -0.3 + Math.sin(time * 2) * 0.06, _rp.z); r.b.g.rotation.set(0, yaw, Math.sin(time * 1.6) * 0.05);
-  player.teleport(_rp.x, _rp.z, yaw); player.look(yaw, -0.15);
+  const r = riding; r.t += dt;
+  const k = Math.min(1, r.t / r.dur), e = k * k * (3 - 2 * k);
+  RIDE.getPointAt(e, ridePosition); RIDE.getTangentAt(e, rideTangent);
+  const yaw = Math.atan2(-rideTangent.x, -rideTangent.z);
+  r.b.g.position.set(ridePosition.x, -0.3 + Math.sin(time * 2) * 0.06, ridePosition.z);
+  r.b.g.rotation.set(Math.sin(time * 1.1) * 0.018, yaw, Math.sin(time * 1.6) * 0.05, 'YXZ');
+  player.teleport(ridePosition.x, ridePosition.z, yaw); player.look(yaw, -0.15);
   // i delfini, accanto alla barca
   world.dolphins.forEach((d, i) => {
     const ph = (time * 0.9 + i * 0.6) % 2.4, j = ph < 1.2 ? Math.sin(ph / 1.2 * Math.PI) : -1;
     d.visible = k > 0.25 && k < 0.85;
-    d.position.set(_rp.x + Math.cos(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.sin(yaw) * (i * 1.4 - 1), -0.5 + j * 1.3, _rp.z - Math.sin(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.cos(yaw) * (i * 1.4 - 1));
+    d.position.set(ridePosition.x + Math.cos(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.sin(yaw) * (i * 1.4 - 1), -0.5 + j * 1.3, ridePosition.z - Math.sin(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.cos(yaw) * (i * 1.4 - 1));
     d.rotation.set(-Math.cos(ph / 1.2 * Math.PI) * 0.9, yaw, 0);
   });
-  if (k > 0.45 && !r.dol) { r.dol = true; secrets.discover('delfini', tmp.set(_rp.x, 1, _rp.z)); ui.toast('«Tursiopi», dice Giulia. Luca chiude gli occhi e sorride: «Sono felici. Dicono che oggi è un giorno speciale.»'); }
+  if (k > 0.45 && !r.dol) { r.dol = true; secrets.discover('delfini', tmp.set(ridePosition.x, 1, ridePosition.z)); ui.toast('«Tursiopi», dice Giulia. Luca chiude gli occhi e sorride: «Sono felici. Dicono che oggi è un giorno speciale.»'); }
   if (k >= 1 && !r.done) {
     r.done = true;
     fadeTo(() => {
       world.dolphins.forEach(d => { d.visible = false; });
       r.b.riding = false; r.b.g.position.set(2.75, -0.3, 3.2); r.b.g.rotation.set(0, 0, 0);
-      riding = null; me.setSeated(false);
+      r.b.g.rotation.set(0, 0, 0); riding = null;
       const q = world.points.grotta; player.teleport(q.x, q.z, q.yaw);
       ui.toast('Doppiato il promontorio, la Grotta dei Sussurri compare alla base della scogliera: un\'apertura bassa e nera nella roccia.');
     }, '#e8f4ff');
@@ -514,10 +515,20 @@ function tick(dt, time) {
   const p = player.pos;
   const zona = zoneOf(p.x, p.z);
   if (zona !== myZone) { const prev = myZone; myZone = zona; if (entered) onZoneChange(zona, prev); }
-  if (entered) net.sendPos(p.x, p.z, player.yaw, false, player.y);
-
-  me.g.position.set(p.x, player.y, p.z); me.g.rotation.y = player.yaw;
-  me.update(dt, mySpeed, time);
+  const pose = riding || player.seated ? 'seat' : player.grounded ? '' : 'air';
+  const heading = Math.atan2(Math.sin(player.heading), Math.cos(player.heading));
+  if (riding) {
+    seatPosition.set(0, 0.078, -0.16);
+    me.g.position.copy(riding.b.g.localToWorld(seatPosition));
+    me.g.rotation.copy(riding.b.g.rotation);
+  } else {
+    me.g.position.set(p.x, player.y, p.z);
+    me.g.rotation.set(0, heading, 0);
+  }
+  if (entered) net.sendPos(me.g.position.x, me.g.position.z, heading, false, me.g.position.y, pose);
+  me.setSeated(pose === 'seat');
+  me.update(dt, mySpeed, time, pose === 'air');
+  me.setShadow(player.y - (attivita.groundAt(p.x, p.z) ?? player.y), !!riding);
 
   const k = 1 - Math.exp(-dt * 10);
   for (const [id, o] of others) {
@@ -528,7 +539,12 @@ function tick(dt, time) {
     let dr = o.r - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * k;
     const dMe = Math.hypot(g.position.x - p.x, g.position.z - p.z);
     g.visible = dMe < 50 && !safety.hideAll && !safety.hidden.has(id);
-    if (g.visible) o.av.update(dt, Math.hypot(g.position.x - px, g.position.z - pz) / Math.max(dt, 1e-3), time);
+    if (g.visible) {
+      o.av.setSeated(o.pose === 'seat');
+      o.av.update(dt, Math.hypot(g.position.x - px, g.position.z - pz) / Math.max(dt, 1e-3), time, o.pose === 'air');
+      const surface = attivita.groundAt(g.position.x, g.position.z);
+      o.av.setShadow(g.position.y - (surface ?? g.position.y), o.pose === 'seat' && g.position.y < -0.05);
+    }
     if (entered && g.visible && dMe < 1.7 && time - o.metT > 40) { o.metT = time; o.av.play('meet'); if (viewMode === 'terza') me.play('meet'); }
     if (performance.now() - o.seen > NET.staleMs * 5 && !net.peers.has(id)) removeOther(id);
   }

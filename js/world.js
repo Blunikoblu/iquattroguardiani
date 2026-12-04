@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612041502';
-import { h, wrapText } from './util.js?v=202612041502';
-import { Avatar } from './avatars.js?v=202612041502';
-import { drawRune } from './secrets.js?v=202612041502';
+import { AVATARS } from './config.js?v=202612041526';
+import { h, wrapText } from './util.js?v=202612041526';
+import { Avatar } from './avatars.js?v=202612041526';
+import { drawRune } from './secrets.js?v=202612041526';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -108,7 +108,7 @@ export function buildWorld(scene, data, hooks) {
   function npc(kind, x, z, yaw, opts = {}) {
     const av = new Avatar(kind, '#ffffff', null);
     av.g.position.set(x, opts.y || 0, z); av.g.rotation.y = yaw; opts.parent.add(av.g);
-    if (opts.seated) av.setSeated(true);
+    if (opts.seated) av.setSeated(opts.seated);
     av.lines = opts.lines || null; av.nextSay = 0;
     npcs.push(av); return av;
   }
@@ -326,16 +326,41 @@ export function buildWorld(scene, data, hooks) {
 
   // Tonino, che rammenda le reti seduto su una cassa
   box(0.7, 0.45, 0.6, 0x7a5a3a, -2.9, 0.22, 13.4, gM); solid(-2.9, 13.4, 1.6, 1.4);
-  npc('tonino', -2.9, 13.4, Math.PI * 0.85, { parent: gM, seated: true, lines: ['«Buona marea.»', '♪ … ♪'] });
-  const netVertices = [];
-  const netPoint = (i, j) => [-2.22 + (i - 5) * 0.125, 0.06 + (1 - j / 8) * (0.32 - Math.abs(i - 5) * 0.041), 12.52 + j * 0.12 + (i % 2) * 0.055];
-  for (let j = 0; j < 8; j++) for (let i = 0; i <= 10; i++) {
-    const next = i + (j % 2 === 0 ? 1 : -1);
-    netVertices.push(...netPoint(i, j), ...netPoint(i, j + 1));
-    if (next >= 0 && next <= 10) netVertices.push(...netPoint(i, j), ...netPoint(next, j + 1));
+  const toninoYaw = -2.52;
+  npc('tonino', -2.9, 13.4, toninoYaw, { parent: gM, seated: 'repair', lines: ['«Buona marea.»', '♪ … ♪'] });
+  const fishingNet = new THREE.Group();
+  fishingNet.name = 'Rete di Tonino'; fishingNet.position.set(-2.9, 0, 13.4); fishingNet.rotation.y = toninoYaw;
+  gM.add(fishingNet);
+  // Maglia in corda, da sopra le ginocchia fino alla banchina, con bordo e galleggianti.
+  const columns = 12, rows = 9, cords = [];
+  function knot(i, j) {
+    const across = (i / columns - 0.5) * (1.35 + j / rows * 0.58);
+    const depth = j / rows;
+    return new THREE.Vector3(across, 0.035 + Math.pow(1 - depth, 1.65) * (0.63 - 0.34 * Math.abs(across)) + Math.sin(i * 0.9 + j) * 0.012, -0.46 - depth * 1.24);
   }
-  const netGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(netVertices, 3));
-  gM.add(new THREE.LineSegments(netGeo, new THREE.LineBasicMaterial({ color: 0x7d8261 })));
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
+    if (i < columns) cords.push([knot(i, j), knot(i + 1, j + 1 <= rows ? j + 1 : j), j === rows ? 0.026 : 0.012]);
+    if (j < rows) cords.push([knot(i, j), knot(i > 0 ? i - 1 : i, j + 1), i === 0 || i === columns ? 0.023 : 0.012]);
+    if (j === 0 && i < columns) cords.push([knot(i, 0), knot(i + 1, 0), 0.030]);
+  }
+  const ropes = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lam(0xffffff), cords.length);
+  const ropeDummy = new THREE.Object3D(), ropeDirection = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const ropeColors = [0x38594b, 0x4c6855, 0x64806a, 0xb8996c].map(c => new THREE.Color(c));
+  cords.forEach(([a, b, radius], i) => {
+    ropeDirection.subVectors(b, a);
+    ropeDummy.position.copy(a).lerp(b, 0.5);
+    ropeDummy.scale.set(radius, ropeDirection.length(), radius);
+    ropeDummy.quaternion.setFromUnitVectors(up, ropeDirection.normalize());
+    ropeDummy.updateMatrix(); ropes.setMatrixAt(i, ropeDummy.matrix);
+    ropes.setColorAt(i, ropeColors[radius > 0.019 ? 3 : i % 3]);
+  });
+  fishingNet.add(ropes);
+  const buoyGeo = new THREE.CapsuleGeometry(0.048, 0.074, 4, 8);
+  for (let i = 0; i <= columns; i += 2) {
+    const p = knot(i, rows);
+    const buoy = mesh(buoyGeo, lam(i % 4 ? 0xad5a35 : 0xd4a45f), p.x, p.y + 0.045, p.z, fishingNet);
+    buoy.rotation.z = Math.PI / 2;
+  }
   add({ id: 'tonino', name: 'Il vecchio Tonino', pos: [-2.9, 0.9, 13.4], radius: 2.3, markerY: 2.3, desc: 'Rammenda le reti al sole.',
     open: () => [h('h2', {}, 'Il vecchio Tonino'),
       h('p', {}, 'Rammenda le reti al sole e canticchia un motivo senza parole, sempre lo stesso, che nessuno gli ha mai sentito finire.'),
@@ -491,8 +516,19 @@ export function buildWorld(scene, data, hooks) {
       for (let k = 0; k < 6; k++) { const hh = srnd(0.8, 2.6) * (k ? 1 : 1.5), m = mesh(crG, crM[k === 0 && i % 3 === 0 ? 1 : 0], srnd(-0.6, 0.6), hh * 0.5, srnd(-0.6, 0.6), g); m.scale.set(srnd(0.18, 0.3), hh * 0.55, srnd(0.18, 0.3)); m.rotation.set(srnd(-0.45, 0.45), srnd(0, 3), srnd(-0.45, 0.45)); }
       solidR(x, z, 1.1); }
     // il lago è così limpido che si possono contare i sassi sul fondo
-    const pebG = new THREE.IcosahedronGeometry(1, 0), pebM = [lam(0x8a8f9a), lam(0x6a707c), lam(0xb0b4bc), lam(0x9a8a78)];
-    for (let i = 0; i < 160; i++) { const a = rnd(0, 6.28), r = Math.sqrt(rnd(0, 1)) * 10.6; const m = mesh(pebG, pebM[i % 4], GX + Math.cos(a) * r, -0.02, CZ + Math.sin(a) * r, gG); m.scale.set(rnd(0.08, 0.22), 0.05, rnd(0.08, 0.2)); m.rotation.y = rnd(0, 3); }
+    const pebbleColors = [0x8a8f9a, 0x6a707c, 0xb0b4bc, 0x9a8a78].map(c => new THREE.Color(c));
+    const pebbles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lam(0xffffff), 200);
+    const pebble = new THREE.Object3D();
+    for (let i = 0; i < pebbles.count; i++) {
+      const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0, 1)) * 10.6;
+      pebble.position.set(GX + Math.cos(a) * r, -0.02, CZ + Math.sin(a) * r);
+      pebble.scale.set(rnd(0.08, 0.22), rnd(0.04, 0.07), rnd(0.08, 0.20));
+      pebble.rotation.y = rnd(0, Math.PI);
+      pebble.updateMatrix(); pebbles.setMatrixAt(i, pebble.matrix);
+      pebbles.setColorAt(i, pebbleColors[i % pebbleColors.length]);
+    }
+    pebbles.userData.noShadow = true;
+    gG.add(pebbles);
   }
   add({ id: 's-sale', name: 'La parete che brilla', pos: [GX - 12.4, 1.4, CZ + 4], radius: 2.2, secret: 'sale', markerY: 2.4, desc: 'Sale che brilla di luce propria.',
     open: () => [h('h2', {}, 'Il lago di cristallo'), h('p', {}, 'Le pareti brillano: migliaia di piccoli cristalli, come il mare di notte quando ci passa sopra una lampara. Il soffitto è così alto che le torce non ci arrivano.'),
@@ -510,7 +546,6 @@ export function buildWorld(scene, data, hooks) {
     map: lakeTex, emissive: 0x153b55, transparent: true, opacity: 0.72, depthWrite: false,
   }), GX, 0.02, CZ, gG);
   lake.rotation.x = -Math.PI / 2;
-  for (let i = 0; i < 40; i++) { const a = rnd(0, 6.28), r = rnd(2, 10.5); mesh(new THREE.DodecahedronGeometry(rnd(0.08, 0.25), 0), lam(0x8a8a96), GX + Math.cos(a) * r, -0.08, CZ + Math.sin(a) * r, gG); }
   const caveLight = new THREE.PointLight(0x9fd8ff, 14, 26, 1.3); caveLight.position.set(GX, 6, CZ); gG.add(caveLight);
   // l'isola, poco più grande di una barca, con le quattro pietre in cerchio
   mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.5, 9), lam(0x5a5450), GX, -0.2, CZ, gG);

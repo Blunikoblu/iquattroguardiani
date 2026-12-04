@@ -24,7 +24,7 @@ export function createCollider(R = 0.3) {
 export function createPlayer(canvas, collider, opts) {
   const isTouch = opts.isTouch;
   const pos = { x: opts.spawn.x, z: opts.spawn.z };
-  let yaw = opts.spawn.yaw, pitch = -0.05, enabled = false, stepAcc = 0, bob = 0;
+  let yaw = opts.spawn.yaw, heading = yaw, pitch = -0.05, enabled = false, stepAcc = 0, bob = 0;
   let auto = null;   // camminata automatica { x, z, then }
   let seated = null; // panchina su cui sei seduto
   // salto e piattaforme: groundAt(x, z) dà l'altezza del terreno (null = vuoto, si cade)
@@ -59,6 +59,7 @@ export function createPlayer(canvas, collider, opts) {
     if (!dragged && e.type === 'pointerup' && performance.now() - downT < 450) opts.onTap?.(e.clientX, e.clientY);
   };
   canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
+  canvas.addEventListener('lostpointercapture', endLook);
 
   // joystick virtuale
   const joy = opts.joy, knob = opts.knob;
@@ -70,30 +71,32 @@ export function createPlayer(canvas, collider, opts) {
     if (m > max) { dx *= max / m; dy *= max / m; }
     knob.style.transform = `translate(${dx}px, ${dy}px)`; jv = { x: dx / max, y: dy / max };
   }
-  joy.addEventListener('pointerdown', e => { if (!enabled) return; e.preventDefault(); joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); });
+  joy.addEventListener('pointerdown', e => { if (!enabled || joyId != null) return; e.preventDefault(); joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); });
   joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
-  const endJoy = () => { joyId = null; jv = { x: 0, y: 0 }; knob.style.transform = ''; };
+  const endJoy = e => { if (e && e.pointerId !== joyId) return; joyId = null; jv = { x: 0, y: 0 }; knob.style.transform = ''; };
   joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
+  joy.addEventListener('lostpointercapture', endJoy);
+  addEventListener('blur', () => { endJoy(); lookId = null; });
 
   // un gradino più alto di 45 cm si supera solo saltando
   const tooHigh = (x, z) => { const g = groundAt(x, z); return g != null && g > y + 0.45; };
   function tryMove(sx, sz) {
-    let moved = false;
-    if (!collider.blocked(pos.x + sx, pos.z) && !tooHigh(pos.x + sx, pos.z)) { pos.x += sx; moved = true; }
-    if (!collider.blocked(pos.x, pos.z + sz) && !tooHigh(pos.x, pos.z + sz)) { pos.z += sz; moved = true; }
-    return moved;
+    const x = pos.x, z = pos.z;
+    if (sx && !collider.blocked(x + sx, z) && !tooHigh(x + sx, z)) pos.x += sx;
+    if (sz && !collider.blocked(pos.x, z + sz) && !tooHigh(pos.x, z + sz)) pos.z += sz;
+    return Math.hypot(pos.x - x, pos.z - z);
   }
 
   return {
     pos, bob: 0,
     get y() { return y; }, get grounded() { return grounded; },
     jump,
-    get yaw() { return yaw; }, get pitch() { return pitch; },
+    get yaw() { return yaw; }, get heading() { return heading; }, get pitch() { return pitch; },
     get seated() { return seated; },
-    set enabled(v) { enabled = v; if (!v) { for (const k in keys) keys[k] = false; endJoy(); lookId = null; } },
+    set enabled(v) { if (enabled === v) return; enabled = v; if (!v) { for (const k in keys) keys[k] = false; endJoy(); lookId = null; } },
     get enabled() { return enabled; },
     get autoWalking() { return !!auto; },
-    teleport(x, z, ry) { pos.x = x; pos.z = z; if (ry != null) yaw = ry; auto = null; seated = null; y = Math.max(0, groundAt(x, z) ?? 0); vy = 0; grounded = true; },
+    teleport(x, z, ry) { pos.x = x; pos.z = z; if (ry != null) heading = yaw = ry; auto = null; seated = null; y = Math.max(0, groundAt(x, z) ?? 0); vy = 0; grounded = true; },
     standUp() { if (seated) { pos.x = seated.sx; pos.z = seated.sz; seated = null; } },
     look(y, p) { yaw = y; pitch = p; },
     lookAt(x, z) { yaw = Math.atan2(-(x - pos.x), -(z - pos.z)); pitch = -0.05; },
@@ -110,10 +113,10 @@ export function createPlayer(canvas, collider, opts) {
       }
       yaw += turn * 1.8 * dt;
       const len = Math.hypot(mx, mz);
-      const ox = pos.x, oz = pos.z;
+      let ox = pos.x, oz = pos.z;
       if (len > 0.05) {
         auto = null;
-        if (seated) { pos.x = seated.sx; pos.z = seated.sz; seated = null; } // ci si rialza davanti alla panchina
+        if (seated) { pos.x = seated.sx; pos.z = seated.sz; seated = null; ox = pos.x; oz = pos.z; } // ci si rialza davanti alla panchina
         const run = keys.ShiftLeft || keys.ShiftRight ? 1.6 : 1;
         const sp = 2.4 * run * dt / Math.max(1, len);
         tryMove((mx * Math.cos(yaw) + mz * Math.sin(yaw)) * sp, (-mx * Math.sin(yaw) + mz * Math.cos(yaw)) * sp);
@@ -123,7 +126,7 @@ export function createPlayer(canvas, collider, opts) {
         else {
           const sp = Math.min(d, 2.4 * dt);
           const want = Math.atan2(-dx, -dz); let dy = want - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yaw += dy * Math.min(1, dt * 8);
-          if (!tryMove(dx / d * sp, dz / d * sp)) { auto.stuck += dt; if (auto.stuck > 0.4) { const then = auto.then; auto = null; if (d < 1.8) then?.(); } }
+          if (tryMove(dx / d * sp, dz / d * sp) < sp * 0.05) { auto.stuck += dt; if (auto.stuck > 0.4) { const then = auto.then; auto = null; if (d < 1.8) then?.(); } }
           else auto.stuck = 0;
         }
       }
@@ -133,9 +136,16 @@ export function createPlayer(canvas, collider, opts) {
       else { y = floor; grounded = true; }
       if (y < -7) { y = 0; vy = 0; grounded = true; opts.onFall?.(); }
       const moved = Math.hypot(pos.x - ox, pos.z - oz);
-      let speed = 0;
-      if (moved > 0) { speed = moved / dt; bob += moved * 7; stepAcc += moved; if (stepAcc > 0.7 && grounded) { stepAcc = 0; opts.onStep?.(); } }
-      this.bob = Math.sin(bob) * 0.018;
+      const speed = dt > 0 ? moved / dt : 0;
+      const wantedHeading = speed > 0.12 ? Math.atan2(ox - pos.x, oz - pos.z) : yaw;
+      const turnBy = wantedHeading - heading;
+      heading += Math.atan2(Math.sin(turnBy), Math.cos(turnBy)) * (1 - Math.exp(-dt * 11));
+      if (grounded && speed > 0.12) {
+        bob += moved * 7; stepAcc += moved;
+        if (stepAcc > 0.7) { stepAcc %= 0.7; opts.onStep?.(); }
+      }
+      const bobGoal = grounded ? Math.sin(bob) * Math.min(1, speed / 2.4) * 0.018 : 0;
+      this.bob += (bobGoal - this.bob) * (1 - Math.exp(-dt * 17));
       return speed;
     },
   };
