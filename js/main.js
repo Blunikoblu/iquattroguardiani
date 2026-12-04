@@ -572,6 +572,7 @@ requestAnimationFrame(frame);
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const g = u ? Math.max(0, Math.round((u - today) / 86400000)) : null;
   $('introCount').textContent = data.cartaceo ? 'Il libro è disponibile su Amazon, in cartaceo e in ebook.' : data.acquisto ? 'L\'ebook è disponibile su Amazon. Il cartaceo arriva presto.' : g != null ? (g === 0 ? 'Il libro esce oggi!' : `Mancano ${g} ${g === 1 ? 'giorno' : 'giorni'} all'uscita del libro.`) : `Uscita: ${data.periodo || 'presto'}.`;
+  $('introSignupRow').hidden = false;
   $('introSignup').onclick = () => ui.openPanel(world.signupPanel(), { label: data.cartaceo ? 'Prossime uscite' : 'Avvisami quando esce' });
   if (data.cartaceo) {
     $('introSignup').textContent = 'Avvisami delle prossime uscite';
@@ -607,7 +608,10 @@ function flyover() {
 
 net.watch(); // conta chi è a Luminos già dalla schermata iniziale
 // ---------- Entrata ----------
-const choice = await ui.intro(myChoice, previewRenderer);
+const selectingGuardian = ui.intro(myChoice, previewRenderer);
+$('introStatus').hidden = true;
+$('go1').hidden = false;
+const choice = await selectingGuardian;
 myChoice = choice;
 store.set('nick', choice.nick); store.set('av', choice.av);
 buildMe();
