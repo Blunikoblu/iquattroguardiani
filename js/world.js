@@ -179,8 +179,8 @@ export function buildWorld(scene, data, hooks) {
       }
     }
   });
-  quayTex.wrapS = quayTex.wrapT = THREE.RepeatWrapping; quayTex.repeat.set(10, 3);
-  mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
+  quayTex.wrapS = quayTex.wrapT = THREE.RepeatWrapping; quayTex.repeat.set(8, 3);
+  mesh(new THREE.BoxGeometry(24.6, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
   // La strada asseconda la costa: i punti [z, quota, x] governano terreno e movimento.
   const villageProfile = [
     [17.7,0,0],[18.95,0,0],[19.48,0,0],[20.3,0.28,0],[25.4,1.52,4.7],[29.1,2.77,6],
@@ -335,6 +335,9 @@ export function buildWorld(scene, data, hooks) {
 
   // Versante roccioso continuo dalle scogliere alla cresta; lascia aperta la gola della strada.
   function coastHeight(x, z) {
+    // Il retro del forno è incassato nel versante: libera l'intera impronta e il marciapiede.
+    if (x >= -15.5 && x <= -2.5 && z <= 24.6) return -0.5;
+    if (Math.abs(x) <= 13 && z < 20.25) return -0.34;
     const distance = Math.abs(x - villageLine(z, 2));
     const spread = THREE.MathUtils.smoothstep(distance, 2.15, 20);
     const inland = THREE.MathUtils.smoothstep(z, 17, 58);
@@ -374,7 +377,7 @@ export function buildWorld(scene, data, hooks) {
     const cliffs = new THREE.IcosahedronGeometry(1, 1);
     const coastalRock = new THREE.MeshStandardMaterial({ color: 0x8f8475, roughness: 0.86, flatShading: true });
     for (let i = 0; i < 14; i++) {
-      const x = side * (13.5 + i * 2.70);
+      const x = side * (16.5 + i * 2.70);
       const z = 17 + Math.cos(i * 1.13) * 2.4 + i * 0.16;
       const outcrop = mesh(cliffs, coastalRock, x, -0.48 + i * 0.19, z, gM);
       outcrop.scale.set(2.8 + i % 3 * 0.43, 2.3 + i * 0.20, 2.45 + i % 4 * 0.32);
@@ -592,7 +595,23 @@ export function buildWorld(scene, data, hooks) {
       mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 5), lam(0x6a5a4a), x, 1.15, z, gM);
       mesh(new THREE.ConeGeometry(1.4, 0.5, 8, 1, true), new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide, flatShading: true }), x, 2.35, z, gM);
       mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 12), lam(0xf4f0e6), x, 0.75, z, gM); mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 5), lam(0x3a3a3a), x, 0.37, z, gM);
-      for (const a of [0.4, 2.6]) { const cx = x + Math.cos(a) * 0.8, cz = z + Math.sin(a) * 0.8; box(0.38, 0.05, 0.38, 0x8a5a3a, cx, 0.46, cz, gM); box(0.38, 0.4, 0.05, 0x8a5a3a, cx + Math.cos(a) * 0.18, 0.66, cz + Math.sin(a) * 0.18, gM).rotation.y = -a + Math.PI / 2; }
+      for (const a of [0.4, 2.6]) {
+        const chair = new THREE.Group();
+        const cx = x + Math.cos(a) * 0.79, cz = z + Math.sin(a) * 0.79;
+        chair.position.set(cx, 0, cz);
+        chair.rotation.y = Math.PI / 2 - a;
+        gM.add(chair);
+        const wood = lam(0x825a3d);
+        box(0.39, 0.047, 0.38, wood, 0, 0.453, 0, chair);
+        for (const side of [-1, 1]) {
+          box(0.043, 0.45, 0.047, wood, side * 0.155, 0.225, -0.145, chair);
+          box(0.043, 0.82, 0.047, wood, side * 0.155, 0.41, 0.145, chair);
+          box(0.038, 0.035, 0.30, wood, side * 0.155, 0.24, 0, chair);
+        }
+        for (const y of [0.64, 0.755]) box(0.35, 0.064, 0.035, wood, 0, y, 0.145, chair);
+        chair.name = 'Sedia di legno con quattro gambe';
+        solidR(cx, cz, 0.17);
+      }
       solidR(x, z, 1.05);
     }
     // gatti del porto che dormono al sole
@@ -762,20 +781,136 @@ export function buildWorld(scene, data, hooks) {
       h('p', {}, 'È il saluto dei vecchi di Marechiaro, quello che si dice a chiunque prenda il mare. Nessuno sa più da dove venga.'),
       h('p', { class: 'quote' }, '«E girate al largo dalla Secca.»'),
       h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => hooks.rotta() }, 'Traccia la rotta'))]; } });
-  // il forno di Donna Rosa
-  box(7, 4.2, 4, white, -8.5, 2.1, 21.2, gM); box(1.4, 2.2, 0.06, lam(0x5a3a22), -8.5, 1.1, 19.17, gM);
-  box(1.6, 0.9, 0.05, glow(0xffc070), -6.2, 1.6, 19.17, gM); sign(2.6, 0.7, plaque('FORNO', ['di Donna Rosa'], 400, 140, '#7a4a22', 'rgba(250,244,230,.97)'), -8.5, 2.9, 19.14, Math.PI, gM);
-  add({ id: 'forno', name: 'Il forno di Donna Rosa', pos: [-8.5, 1.2, 18.6], radius: 2.2, markerY: 2.6, desc: 'Profumo di pane.',
-    open: () => [h('h2', {}, 'Il forno di Donna Rosa'), h('p', {}, 'A Marechiaro, ad agosto, il mare brilla così forte che bisogna guardarlo con gli occhi socchiusi. Le case bianche salgono la collina a gradini, e l\'aria sa di sale, di alghe e del pane appena sfornato da Donna Rosa.')] });
-  // L'insegna del forno e gli oggetti sulla soglia aiutano a riconoscerlo dalla banchina.
-  const bakeryX = -8.45, bakeryZ = 18.9;
-  for (const [x, width] of [[bakeryX - 1.2, 0.66], [bakeryX + 1.2, 0.52]]) {
-    box(width, 0.34, 0.43, 0x9b6946, x, 0.17, bakeryZ, gM);
-    box(width + 0.06, 0.07, 0.48, 0xcc9965, x, 0.34, bakeryZ, gM);
-    for (let i = 0; i < 3; i++) {
-      const loaf = mesh(new THREE.CapsuleGeometry(0.075, 0.105, 4, 8), lam(i % 2 ? 0xb77b37 : 0xd79c56), x - 0.17 + i * 0.16, 0.44, bakeryZ, gM);
-      loaf.rotation.x = Math.PI / 2; loaf.rotation.y = (i - 1) * 0.2;
+  {
+    // Il forno è un vano costruito attorno a due aperture reali.
+    const bakery = new THREE.Group();
+    bakery.name = 'Interno esplorabile del forno di Donna Rosa';
+    gM.add(bakery);
+    const bx = -8.5, front = 19.2, back = 24.65;
+    const wood = lam(0x5d3925), oak = lam(0xa7794b), red = lam(0x784038);
+    const glass = new THREE.MeshPhongMaterial({
+      color: 0xc3e2e4, transparent: true, opacity: 0.13, depthWrite: false, shininess: 160, side: THREE.DoubleSide
+    });
+    const doorLeft = bx - 0.83, doorRight = bx + 0.83;
+    const displayLeft = bx + 1.31, displayRight = bx + 3.04;
+    const lo = bx - 3.5, hi = bx + 3.5, height = 3.68;
+    function wallPiece(x0,x1,y0,y1,z,depth = 0.28) {
+      const wall = box(x1-x0,y1-y0,depth,white,(x0+x1)/2,(y0+y1)/2,z,bakery);
+      villageCameraBlockers.push(wall);
+      return wall;
     }
+    for (const [left,right] of [[lo,doorLeft],[doorRight,displayLeft],[displayRight,hi]]) {
+      wallPiece(left,right,0,height,front);
+      solid((left+right)/2,front,right-left,0.28);
+    }
+    wallPiece(doorLeft,doorRight,2.38,height,front);
+    wallPiece(displayLeft,displayRight,0,0.77,front);
+    wallPiece(displayLeft,displayRight,2.24,height,front);
+    solid((displayLeft+displayRight)/2,front,displayRight-displayLeft,0.28);
+    for (const x of [lo+0.14,hi-0.14]) {
+      const side = box(0.28,height,back-front,white,x,height/2,(front+back)/2,bakery);
+      villageCameraBlockers.push(side);
+      solid(x,(front+back)/2,0.28,back-front);
+    }
+    wallPiece(lo,hi,0,height,back);
+    solid(bx,back,hi-lo,0.28);
+    villageCameraBlockers.push(box(7.06,0.22,back-front+0.39,roof,bx,height+0.11,(front+back)/2,bakery));
+    box(7.05,0.18,back-front+0.25,retainingStone,bx,-0.09,(front+back)/2,bakery);
+    streetSlab('Pavimento del forno',lo,hi,front-0.16,back,0.012,0.012);
+    areas.push({id:'soglia-forno',x0:doorLeft-0.07,x1:doorRight+0.07,z0:18.55,z1:20.55},
+      {id:'interno-forno',x0:lo,x1:hi,z0:19.58,z1:back});
+    for (const x of [doorLeft,doorRight]) box(0.075,2.38,0.34,wood,x,1.19,front,bakery);
+    box(1.76,0.095,0.34,wood,bx,2.37,front,bakery);
+    const door = new THREE.Group();
+    door.name = 'Porta di legno aperta';
+    door.position.set(doorLeft+0.035,0,front-0.05);
+    door.rotation.y = -Math.PI * 0.52;
+    bakery.add(door);
+    for (const x of [0.055,1.48]) box(0.11,2.28,0.07,red,x,1.15,0,door);
+    for (const y of [0.08,1.04,2.22]) box(1.53,0.12,0.075,red,0.768,y,0,door);
+    box(1.34,0.83,0.055,red,0.76,0.55,0,door);
+    box(1.34,1.08,0.018,glass,0.76,1.62,0,door);
+    mesh(new THREE.SphereGeometry(0.048,10,8),lam(0xc29b50),1.37,1.02,-0.06,door);
+    solid(doorLeft+0.07,front+0.69,0.12,1.37);
+
+    const wx = (displayLeft+displayRight)/2, ww = displayRight-displayLeft;
+    for (const x of [displayLeft,wx,displayRight]) box(0.062,1.49,0.12,wood,x,1.505,front-0.075,bakery);
+    for (const y of [0.77,2.24]) box(ww+0.13,0.082,0.23,wood,wx,y,front-0.075,bakery);
+    const pane = box(ww-0.07,1.39,0.024,glass,wx,1.50,front-0.048,bakery);
+    pane.name = 'Vetro trasparente della vetrina';
+
+    const flourSign = canvasTex(768,320,(g,w,h) => {
+      g.clearRect(0,0,w,h);
+      g.fillStyle='#28443d'; g.strokeStyle='#edc580'; g.lineWidth=8;
+      g.beginPath(); g.roundRect(11,14,w-22,h-28,66); g.fill(); g.stroke();
+      g.lineWidth=2; g.beginPath(); g.roundRect(27,30,w-54,h-60,48); g.stroke();
+      for (const side of [-1,1]) {
+        const x = w/2 + side*275;
+        g.strokeStyle='#d9ad64'; g.lineWidth=4;
+        g.beginPath(); g.moveTo(x,231); g.lineTo(x-side*14,94); g.stroke();
+        for (let i=0;i<5;i++) {
+          const y=114+i*19;
+          for (const wing of [-1,1]) {
+            g.fillStyle='#e3ba71'; g.beginPath();
+            g.ellipse(x-side*(14-i*2.7)+wing*10,y,6,14,wing*0.68,0,Math.PI*2); g.fill();
+          }
+        }
+      }
+      g.fillStyle='#efcf8b'; g.textAlign='center'; g.font='600 35px Georgia'; g.fillText('F O R N O',w/2,112);
+      g.fillStyle='#fff0ce'; g.font='italic 73px Georgia'; g.fillText('Donna Rosa',w/2,199);
+      g.fillStyle='#f0ce84'; g.font='24px Georgia'; g.fillText('PANE COTTO A LEGNA',w/2,255);
+    });
+    box(3.35,1.05,0.09,wood,bx,2.96,front-0.205,bakery);
+    sign(3.31,1.05,flourSign,bx,2.96,front-0.254,Math.PI,bakery);
+
+    const loafGeo = new THREE.SphereGeometry(1,14,9);
+    const crusts = [lam(0xc18a42),lam(0xa96631),lam(0xdca25a)];
+    function bread(x,y,z,i,long = false) {
+      const loaf = mesh(loafGeo,crusts[i%3],x,y,z,bakery);
+      loaf.scale.set(long ? 0.24 : 0.16,0.093,long ? 0.078 : 0.13);
+      loaf.rotation.y = Math.sin(i*3)*0.27;
+      for (const offset of [-0.07,0.04]) {
+        const scoring = box(0.043,0.009,0.02,0xf2c989,x+offset,y+0.078,z,bakery);
+        scoring.rotation.y = -0.55;
+      }
+    }
+    // Banco e ceste espositive, con una corsia aperta per il pubblico.
+    const counterX = bx+1.55, counterZ = 22.26;
+    box(2.94,0.93,0.68,wood,counterX,0.465,counterZ,bakery);
+    box(3.07,0.092,0.81,oak,counterX,0.974,counterZ,bakery);
+    solid(counterX,counterZ,2.94,0.72);
+    for (let i=0;i<6;i++) bread(counterX-1.24+i*0.5,1.08,counterZ,i,true);
+    box(1.73,0.078,0.61,oak,wx,0.82,front+0.39,bakery);
+    for (const x of [displayLeft+0.14,displayRight-0.14]) box(0.065,0.86,0.06,wood,x,0.42,front+0.52,bakery);
+    solid(wx,front+0.4,1.64,0.57);
+    for (let i=0;i<4;i++) bread(displayLeft+0.25+i*0.40,0.95,front+0.37,i);
+    for (const y of [0.68,1.13,1.58,2.03]) {
+      box(2.95,0.08,0.45,oak,counterX,y,back-0.45,bakery);
+      for (let i=0;i<7;i++) bread(counterX-1.25+i*0.4,y+0.133,back-0.44,i+y*100|0);
+    }
+    for (const x of [counterX-1.43,counterX+1.43]) box(0.078,2.3,0.51,wood,x,1.15,back-0.45,bakery);
+    solid(counterX,back-0.46,2.96,0.49);
+
+    // Forno a legna in fondo, a sinistra della scaffalatura.
+    const ovenX = bx-2.0, ovenZ = back-0.45;
+    box(1.68,0.74,0.88,retainingStone,ovenX,0.37,ovenZ,bakery);
+    box(1.71,0.73,0.72,retainingStone,ovenX,1.28,ovenZ+0.03,bakery);
+    const mouth = mesh(new THREE.CircleGeometry(0.49,24,0,Math.PI),new THREE.MeshBasicMaterial({color:0x221814,side:THREE.DoubleSide}),ovenX,1.00,ovenZ-0.343,bakery);
+    mouth.scale.y = 0.78;
+    mesh(new THREE.TorusGeometry(0.49,0.062,7,24,Math.PI),lam(0xae6645),ovenX,1.00,ovenZ-0.36,bakery).scale.y = 0.8;
+    box(0.92,0.075,0.18,glow(0xaa4928,{k:1.55}),ovenX,0.969,ovenZ-0.36,bakery);
+    solid(ovenX,ovenZ,1.68,0.9);
+    for (const x of [bx-1.47,bx+1.45]) {
+      mesh(new THREE.CylinderGeometry(0.011,0.011,0.45,5),wood,x,3.44,21.94,bakery);
+      mesh(new THREE.ConeGeometry(0.20,0.2,12),red,x,3.15,21.94,bakery);
+      mesh(new THREE.SphereGeometry(0.076,10,7),glow(0xffcd86,{k:1.3}),x,3.06,21.94,bakery);
+    }
+    const warmth = new THREE.PointLight(0xffc991,5,7,1.7);
+    warmth.position.set(bx,2.76,22); bakery.add(warmth);
+    add({ id:'forno',name:'Il forno di Donna Rosa',pos:[bx,1.16,18.64],radius:1.85,markerY:2.55,desc:'Entra dalla porta aperta.',
+      open:()=>[h('h2',{},'Il forno di Donna Rosa'),h('p',{},'Vieni avanti. Dalla vetrina si vedono il pane sul banco e le pagnotte sulle mensole. La porta è aperta.')] });
+    add({ id:'pane-donna-rosa',name:'Il banco del pane',pos:[counterX,0.99,counterZ-0.45],radius:1.30,markerY:1.44,
+      open:()=>[h('h2',{},'Il banco del pane'),h('p',{},'Sul banco ci sono filoni e pagnotte dalla crosta dorata. In fondo arde ancora il forno a legna.')] });
   }
   const villageSign = plaque('MARECHIARO', ['Forno di Donna Rosa →', '↑ Casa di Marco'], 640, 380, '#f4dfae', '#403027');
   box(0.09, 1.7, 0.09, 0x6c4a32, 2.14, 0.85, 17.64, gM);
