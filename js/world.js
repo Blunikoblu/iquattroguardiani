@@ -135,6 +135,18 @@ export function buildWorld(scene, data, hooks) {
   // =====================================================================
   gM.add(new THREE.HemisphereLight(0xcfe6ff, 0x9a8a70, 1.5));
   const sun = new THREE.DirectionalLight(0xfff0d8, 1.7); sun.position.set(22, 40, -60); gM.add(sun);
+  const cloudMaps = Array.from({length:3},(_,variant)=>canvasTex(512,256,(g,w,h)=>{
+    for(let j=0;j<26;j++){
+      const x=73+j*14, arch=Math.sin(j/25*Math.PI);
+      const y=154-arch*56+Math.cos(j*2.15+variant)*26;
+      const radius=30+arch*27+(j*13+variant*7)%23;
+      const puff=g.createRadialGradient(x,y,0,x,y,radius);
+      puff.addColorStop(0,j%4 ? 'rgba(255,253,248,.65)' : 'rgba(204,222,238,.53)');
+      puff.addColorStop(.53,'rgba(249,250,247,.28)');
+      puff.addColorStop(1,'rgba(234,242,249,0)');
+      g.fillStyle=puff; g.fillRect(x-radius,y-radius,radius*2,radius*2);
+    }
+  }));
   // cielo d'estate
   {
     const geo = new THREE.SphereGeometry(300, 24, 12), col = new Float32Array(geo.attributes.position.count * 3), top = new THREE.Color(0x3f86d8), hor = new THREE.Color(0xd6ecff), c = new THREE.Color();
@@ -143,18 +155,6 @@ export function buildWorld(scene, data, hooks) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const sky = mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), 100, 0, 0, gM); sky.renderOrder = -1;
     mesh(new THREE.CircleGeometry(9, 20), glow(0xfff8e0, { fog: false }), 120, 110, -230, gM).lookAt(100, 0, 0);
-    const cloudMaps = Array.from({length:3},(_,variant)=>canvasTex(512,256,(g,w,h)=>{
-      for(let j=0;j<26;j++){
-        const x=73+j*14, arch=Math.sin(j/25*Math.PI);
-        const y=154-arch*56+Math.cos(j*2.15+variant)*26;
-        const radius=30+arch*27+(j*13+variant*7)%23;
-        const puff=g.createRadialGradient(x,y,0,x,y,radius);
-        puff.addColorStop(0,j%4 ? 'rgba(255,253,248,.65)' : 'rgba(204,222,238,.53)');
-        puff.addColorStop(.53,'rgba(249,250,247,.28)');
-        puff.addColorStop(1,'rgba(234,242,249,0)');
-        g.fillStyle=puff; g.fillRect(x-radius,y-radius,radius*2,radius*2);
-      }
-    }));
     const banks = [];
     for (let i=0;i<14;i++){
       const mat = new THREE.SpriteMaterial({map:cloudMaps[i%3],opacity:0.72+i%4*0.055,transparent:true,depthWrite:false,fog:false});
@@ -1417,6 +1417,28 @@ export function buildWorld(scene, data, hooks) {
       rock.scale.set(w * 0.69, hh, 19);
       rock.rotation.z = Math.sin(x) * 0.13;
     }
+    const caveClouds = [];
+    for (let i=0;i<9;i++){
+      const cloud = new THREE.Sprite(new THREE.SpriteMaterial({
+        map:cloudMaps[i%3],opacity:0.73,transparent:true,depthWrite:false,fog:false
+      }));
+      cloud.name='Nuvole sopra l’approdo';
+      cloud.position.set(GX-103+(i*29)%209,17+(i*13)%43,104+(i*29)%102);
+      cloud.scale.set(44+i%4*11,16+i%3*5,1);
+      exterior.add(cloud);
+      caveClouds.push({cloud,x:cloud.position.x});
+    }
+    const caveGulls=Array.from({length:5},()=>createGull(exterior));
+    animated.push(t=>{
+      if(!gG.visible || !exterior.visible) return;
+      caveClouds.forEach(({cloud,x},i)=>{cloud.position.x=x+Math.sin(t*.031+i)*5.5;});
+      caveGulls.forEach((bird,i)=>{
+        const angle=t*(.22+i*.021)+i*2.39,r=10+i*2.15;
+        bird.position.set(GX+(i%2?7:-9)+Math.cos(angle)*r,5.1+i*.7+Math.sin(t*.8+i)*.4,39+Math.sin(angle)*r);
+        bird.rotation.set(.035*Math.cos(t*.8+i),Math.atan2(Math.sin(angle),-Math.cos(angle)),-.19,'YXZ');
+        flapGull(bird,t*12+i,Math.max(0,Math.sin(t*1.6+i))*.52);
+      });
+    });
     // Il profilo di Marechiaro oltre il tratto di mare: case, banchina e faro.
     const distant = new THREE.Group();
     distant.name='Marechiaro in lontananza';
@@ -1534,12 +1556,16 @@ export function buildWorld(scene, data, hooks) {
   const tunnelWall = new THREE.MeshStandardMaterial({
     map: wetRock, bumpMap: wetRock, bumpScale: 0.14, roughness: 0.56, emissive: 0x151f2c
   }), salt = lam(0xcfd8e0);
-  function caveShell(name, start, end, profile, samples) {
+  function caveShell(name, start, end, profile, samples, narrowProfile) {
     const positions = [], uv = [], faces = [];
     for (let row = 0; row <= samples; row++) {
       const z = THREE.MathUtils.lerp(start, end, row / samples);
       const mouth = Math.max(0, 1 - row / (start > 10 ? 7 : 4));
-      profile.forEach(([x, y], i) => {
+      const narrowing = narrowProfile ? 1-THREE.MathUtils.smoothstep(z,3.8,4.32) : 0;
+      profile.forEach(([wideX, wideY], i) => {
+        const [narrowX,narrowY] = narrowProfile?.[i] ?? [wideX,wideY];
+        const x=THREE.MathUtils.lerp(wideX,narrowX,narrowing);
+        const y=THREE.MathUtils.lerp(wideY,narrowY,narrowing);
         const shift = Math.sin(z * 1.1 + i * 0.68) * 0.075;
         positions.push(x + Math.sign(x) * (shift + mouth * (start > 10 ? 0.65 : 0.18)), y + Math.sin(z * 1.04 + i * 1.98) * 0.085 + mouth * Math.max(0,y) * (start > 10 ? 0.25 : 0),
           z + mouth * Math.sin(i * 2.3) * 0.34);
@@ -1566,11 +1592,15 @@ export function buildWorld(scene, data, hooks) {
     mesh(geo, tunnelWall, GX, 0, 0, gG).name = name;
   }
   tunnelWall.side = THREE.DoubleSide;
-  caveShell('Volta irregolare del tunnel', 17.85, 3.65, [
+  caveShell('Volta irregolare del tunnel', 17.85, 0.39, [
     [-1.52,-0.23],[-1.40,0.45],[-1.48,1.21],[-1.30,1.83],[-1.02,2.38],
     [-0.57,2.67],[-0.09,2.54],[0.44,2.70],[0.91,2.39],[1.27,2.03],
     [1.42,1.50],[1.38,0.76],[1.49,-0.23]
-  ], 29);
+  ], 100, [
+    [-0.69,-0.23],[-0.66,0.51],[-0.66,1.19],[-0.61,1.78],[-0.48,2.13],
+    [-0.30,2.33],[-0.03,2.41],[0.26,2.31],[0.43,2.15],[0.56,1.96],
+    [0.64,1.51],[0.68,0.73],[0.70,-0.23]
+  ]);
   box(4.6, 0.1, 13, lam(0x2c2a28), GX, 0.0, 10.1, gG);
   // croste di sale e chiazze di alghe sulle pareti
   for (let z = 4.5; z < 16; z += 0.7) for (const sx of [-1, 1]) if (srnd(0, 1) < 0.7) { const y = srnd(0.2, 2.2); box(0.02, srnd(0.08, 0.2), srnd(0.2, 0.5), y < 0.7 ? lam(0x2f4a34) : salt, GX + sx * 1.29, y, z, gG); }
@@ -1588,10 +1618,9 @@ export function buildWorld(scene, data, hooks) {
   add({ id: 's-silenzio', name: 'Il silenzio', pos: [GX, 0.6, 7.2], radius: 0.8, hidden: true, secret: 'silenzio', proximity: 1.3, markerY: 1.6, desc: 'Troppo silenzioso.',
     use: () => hooks.toast('🤫 Non si sente cadere nemmeno una goccia. In tutte le grotte che conosci, il mare si sente sempre. Qui no.') });
   // la fessura, e la caverna di sale che brilla
-  caveShell('Fessura nella roccia', 4.13, 0.4, [
-    [-0.66,-0.15],[-0.62,0.75],[-0.61,1.48],[-0.39,2.14],
-    [-0.03,2.40],[0.33,2.27],[0.61,1.86],[0.66,0.66],[0.68,-0.15]
-  ], 10);
+  const fissureFloor = box(1.34,.19,3.43,tunnelWall,GX,-.106,2.02,gG);
+  fissureFloor.name='Pavimento della fessura';
+  fissureFloor.userData.ground=true;
   add({ id: 'fessura', name: 'La fessura nella roccia', pos: [GX, 0.85, 3.9], radius: 1.15, markerY: 1.65,
     desc: 'Un filo d’aria fresca viene da qui.',
     use: () => hooks.toast('La fessura è stretta. Prosegui diritto, uno alla volta.') });
