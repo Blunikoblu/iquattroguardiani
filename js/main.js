@@ -5,10 +5,10 @@ import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052144';
 import { h } from './util.js?v=202612052144';
 import { audio } from './audio.js?v=202612052144';
 import { Avatar, previewRenderer } from './avatars.js?v=202612052144';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052144';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052205';
 import { createDiario } from './diario.js?v=202612052144';
 import { createPowers } from './powers.js?v=202612052144';
-import { createAttivita } from './attivita.js?v=202612052144';
+import { createAttivita } from './attivita.js?v=202612052205';
 import { createLuoghi } from './luoghi.js?v=202612052144';
 import { RUNE_CACCIA } from './rune.js?v=202612052144';
 import { testo } from './testi.js?v=202612052144';
@@ -337,6 +337,9 @@ function updateCamera(dt, zona) {
   camTarget.set(p.x, camFloor + (riding ? 0.9 : 1.25), p.z);
   camWant.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
   let f = inTunnel ? cameraClearance(camTarget, camWant, (x, y, z) => y < 2.22 && collider.open(x, z, 0.12)) : 1;
+  if (zona === 'grotta' && p.z >= 18 && camWant.z < 17.93) {
+    f = Math.min(f, (camTarget.z - 17.93) / (camTarget.z - camWant.z));
+  }
   if (!riding && zona === 'marechiaro' && p.z > 18 && p.z < 57) {
     const direction = cameraRay.ray.direction.subVectors(camWant, camTarget);
     const length = direction.length();

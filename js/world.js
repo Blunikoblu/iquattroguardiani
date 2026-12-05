@@ -1420,11 +1420,11 @@ export function buildWorld(scene, data, hooks) {
     // Il profilo di Marechiaro oltre il tratto di mare: case, banchina e faro.
     const distant = new THREE.Group();
     distant.name='Marechiaro in lontananza';
-    distant.position.set(GX-39,0,146);
+    distant.position.set(GX-26,0,144);
     distant.rotation.y=0.16;
     exterior.add(distant);
-    const hill = mesh(new THREE.IcosahedronGeometry(1,2),lam(0x687a68),0,-2.25,8,distant);
-    hill.scale.set(21,10.2,12.4);
+    const hill = mesh(new THREE.IcosahedronGeometry(1,2),lam(0x687a68),0,-3.15,12,distant);
+    hill.scale.set(21,8.35,11.75);
     box(30,0.64,2.1,lam(0xa6a59a),0,-0.32,-3.15,distant);
     for(let row=0;row<3;row++) for(let i=0;i<9-row;i++){
       const x=(i-(8-row)/2)*3.05 + Math.sin(i*3+row)*0.4;
@@ -1458,7 +1458,7 @@ export function buildWorld(scene, data, hooks) {
     cliffPositions.push(x, y + Math.sin(x * 0.18) * (j ? 0.54 : 0.08), 16.65 - slope - j * 0.17 + contour);
     cliffColors.push(...rockShades[(j + Math.floor(i / 11)) % rockShades.length].toArray());
     cliffUV.push(i / 8, j / 5);
-    if (i && j && !(j <= 3 && i >= 23 && i <= 26)) {
+    if (i && j && !(j <= 2 && i >= 24 && i <= 25)) {
       const v = j * (cliffColumns + 1) + i, a = v - cliffColumns - 2;
       cliffIndices.push(a, a + 1, v, a, v, v - 1);
     }
