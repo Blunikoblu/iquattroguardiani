@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612042307';
-import { h, wrapText } from './util.js?v=202612042307';
-import { Avatar } from './avatars.js?v=202612042307';
-import { drawRune } from './secrets.js?v=202612042307';
+import { AVATARS } from './config.js?v=202612051801';
+import { h, wrapText } from './util.js?v=202612051801';
+import { Avatar } from './avatars.js?v=202612051801';
+import { drawRune } from './secrets.js?v=202612051801';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -702,19 +702,71 @@ export function buildWorld(scene, data, hooks) {
   const lp = []; for (let i = 0; i < 140; i++) { const a = rnd(-1.0, 1.0) + Math.PI / 2, r = rnd(220, 270); lp.push(LX + 40 + Math.cos(a) * r, rnd(-6, 8), Math.sin(a) * r); }
   const lampG = new THREE.BufferGeometry(); lampG.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
   const lampare = new THREE.Points(lampG, new THREE.PointsMaterial({ map: haloTex, color: new THREE.Color(0xffd27a).multiplyScalar(4), size: 4.5, fog: false, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); gL.add(lampare);
-  // isole sospese di pietra bianca, legate da ponti di luce (lontane, decorative)
-  const islandMat = lam(0xf2eee6), islandUnder = lam(0xd8cfc0), bridgeMat = glow(0xfff1c8, { transparent: true, opacity: 0.55 });
-  const floating = [];
-  function floatIsland(x, y, z, r, parent = gL) {
-    const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
-    mesh(new THREE.CylinderGeometry(r, r * 0.9, r * 0.25, 9), islandMat, 0, 0, 0, g);
-    const u = mesh(new THREE.ConeGeometry(r * 0.9, r * 1.6, 9), islandUnder, 0, -r * 0.9, 0, g); u.rotation.x = Math.PI;
-    floating.push({ g, y, s: rnd(0, 6) }); return g;
+  // Profili irregolari a strati. Le isole lontane sono quinte del panorama.
+  const islandMat = lam(0xf2eee6), islandUnder = lam(0xd8cfc0);
+  const ledgeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const stratumColors = [0xe8dbc9, 0xd1c4ba, 0xac9caf, 0x756d89].map(c => new THREE.Color(c));
+  function ledgeGeometry(seed) {
+    const n = 13, positions = [], colors = [], indices = [];
+    const bands = [[1, 0], [1.035, -0.15], [0.83, -0.45], [0.49, -0.95], [0.12, -1.63]];
+    const color = new THREE.Color();
+    for (const [j, [radius, y]] of bands.entries()) for (let i = 0; i < n; i++) {
+      const t = i / n * Math.PI * 2;
+      const seam = 1 + 0.12 * Math.sin(i * 2.4 + seed) + 0.08 * Math.cos(i * 1.3 + j);
+      positions.push(Math.cos(t) * radius * seam, y + 0.06 * Math.sin(i * 1.7 + seed + j), Math.sin(t) * radius * seam);
+      color.copy(stratumColors[Math.min(j, stratumColors.length - 1)]).multiplyScalar(0.82 + 0.16 * (1 + Math.cos(i * 4 + j)) / 2);
+      colors.push(color.r, color.g, color.b);
+      if (j) {
+        const previous = (j - 1) * n + i, following = (j - 1) * n + (i + 1) % n;
+        indices.push(previous, following, previous + n, following, following + n, previous + n);
+      }
+    }
+    const center = positions.length / 3;
+    positions.push(0, 0.03, 0); colors.push(0.83, 0.76, 0.66);
+    for (let i = 0; i < n; i++) indices.push(center, (i + 1) % n, i);
+    const geo = new THREE.BufferGeometry().setIndex(indices);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals(); return geo;
   }
-  const farIsl = [];
-  for (let i = 0; i < 16; i++) { const a = srnd(0, Math.PI * 2), r = srnd(70, 160), x = LX + 30 + Math.cos(a) * r, z = Math.sin(a) * r, y = srnd(-10, 30); farIsl.push(floatIsland(x, y, z, srnd(3, 9)).position); }
-  for (let i = 0; i < farIsl.length - 1; i += 2) { const a = farIsl[i], b = farIsl[i + 1], d = a.distanceTo(b); if (d > 70) continue; const br = mesh(new THREE.BoxGeometry(0.6, 0.15, d), bridgeMat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, gL); br.lookAt(b); }
-  animated.push(t => { if (!gL.visible) return; for (const f of floating) f.g.position.y = f.y + Math.sin(t * 0.4 + f.s) * 0.6; });
+  const ledges = [0.8, 2.1, 4.3].map(ledgeGeometry);
+  const floating = [], silhouettes = [];
+  function floatIsland(x, y, z, r, i) {
+    const g = new THREE.Group(); g.position.set(x, y, z); gL.add(g);
+    const rock = mesh(ledges[i % ledges.length], ledgeMat, 0, 0, 0, g);
+    rock.scale.set(r, r, r * (0.72 + (i % 3) * 0.09)); rock.rotation.y = i * 0.31;
+    rock.userData.noShadow = true;
+    floating.push({ g, y, s: i * 1.75 }); return g;
+  }
+  // Tre gruppi composti intorno alla vista d'arrivo, a profondità diverse.
+  const nearIsles = [[LX + 54, 2, -24, 8], [LX + 76, -6, 25, 10], [LX + 112, 6, -3, 10]];
+  for (const [x, y, z, r] of nearIsles) {
+    const g = floatIsland(x, y, z, r, silhouettes.length);
+    silhouettes.push(g);
+    const cypress = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), lam(0x596f60), 8);
+    const tree = new THREE.Object3D();
+    for (let i = 0; i < cypress.count; i++) {
+      const t = i * 2.4, radius = r * (0.32 + (i % 3) * 0.13), h = r * (0.18 + (i % 3) * 0.052);
+      tree.position.set(Math.cos(t) * radius, h / 2 + 0.03, Math.sin(t) * radius * 0.68);
+      tree.scale.set(h * 0.21, h, h * 0.21); tree.updateMatrix(); cypress.setMatrixAt(i, tree.matrix);
+    }
+    cypress.userData.noShadow = true; g.add(cypress);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = srnd(0, Math.PI * 2), r = srnd(70, 160);
+    floatIsland(LX + 30 + Math.cos(a) * r, srnd(-10, 30), Math.sin(a) * r, srnd(3, 9), i + 3);
+  }
+  const distantBridge = mesh(new THREE.BoxGeometry(0.55, 0.08, 1), glow(0xffedbe, { transparent: true, opacity: 0.53, k: 1.9 }), 0, 0, 0, gL);
+  const distantStart = new THREE.Vector3(), distantEnd = new THREE.Vector3();
+  animated.push(t => {
+    if (!gL.visible) return;
+    for (const f of floating) f.g.position.y = f.y + Math.sin(t * 0.4 + f.s) * 0.42;
+    distantStart.copy(silhouettes[0].position); distantStart.y += 0.12;
+    distantEnd.copy(silhouettes[2].position); distantEnd.y += 0.12;
+    distantBridge.position.copy(distantStart).lerp(distantEnd, 0.5);
+    distantBridge.scale.z = distantStart.distanceTo(distantEnd);
+    distantBridge.lookAt(distantEnd);
+  });
   // Banchi di nubi sfaccettati in lontananza, raggruppati in un solo InstancedMesh.
   mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe5cde4, fog: true }), LX, -45, 0, gL);
   const clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), 120);
@@ -734,15 +786,29 @@ export function buildWorld(scene, data, hooks) {
   gL.add(clouds);
 
   // --- la spiaggia di sale: granelli che brillano di luce propria ---
-  const saltTex = canvasTex(256, 256, (g, w, hh) => { g.fillStyle = '#f6f0e2'; g.fillRect(0, 0, w, hh); for (let i = 0; i < 1600; i++) { g.fillStyle = ['#fffaf0', '#efe6d2', '#fff4d8', '#e8e0cc'][i % 4]; g.fillRect(Math.random() * w, Math.random() * hh, 2, 2); } });
+  const saltTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#e8e1de'; g.fillRect(0, 0, w, h);
+    const colors = ['#fff8df55', '#aca5c332', '#f7d8b640', '#ffffff36'];
+    for (let i = 0; i < 180; i++) {
+      const x = (i * 43.27) % w, y = (i * 89.23) % h, width = 8 + (i % 9) * 2;
+      g.fillStyle = colors[i % colors.length];
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + width, y + 3);
+      g.lineTo(x + width * 0.7, y + 9); g.lineTo(x - 5, y + 7); g.closePath(); g.fill();
+    }
+    for (let i = 0; i < 1200; i++) {
+      g.fillStyle = colors[(i + 1) % colors.length]; g.fillRect((i * 73.17) % w, (i * 47.39) % h, 1 + i % 2, 1);
+    }
+  });
   saltTex.wrapS = saltTex.wrapT = THREE.RepeatWrapping; saltTex.repeat.set(6, 4);
   mesh(new THREE.CylinderGeometry(19, 15, 3, 14).scale(1, 1, 0.62), new THREE.MeshLambertMaterial({ map: saltTex, emissive: 0x4a4030 }), LX, -1.5, 2, gL);
-  const under = mesh(new THREE.ConeGeometry(15, 24, 14).scale(1, 1, 0.62), islandUnder, LX, -15, 2, gL); under.rotation.x = Math.PI;
+  const under = mesh(ledges[1], ledgeMat, LX, -2.35, 2, gL);
+  under.scale.set(15.3, 14.8, 9.5); under.userData.noShadow = true;
   {
     const sp2 = []; for (let i = 0; i < 700; i++) { const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * 18; sp2.push(LX + Math.cos(a) * r, 0.03, 2 + Math.sin(a) * r * 0.6); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp2, 3));
     const glints = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff6d8, size: 0.09, transparent: true })); gL.add(glints);
-    animated.push(t => { if (gL.visible) glints.material.opacity = 0.5 + Math.sin(t * 3.1) * 0.3; });
+    glints.material.map = haloTex; glints.material.depthWrite = false;
+    glints.material.opacity = 0.66;
   }
   edge(LX, 2, 18.2, 11.2, [0, -Math.PI / 2]); // varchi: il ponte di luce (est) e il ponte sospeso (sud)
   // la fila delle ceste vuote e le vecchie rocce con le rune, piantate nel sale
@@ -806,13 +872,13 @@ export function buildWorld(scene, data, hooks) {
   // vicino al giocatore le lastre di luce si accendono una dopo l'altra.
   const tileGeo = new THREE.BoxGeometry(1, 0.06, 0.78), tileMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const bridgeTiles = [], tileCol = new THREE.Color(), tileBase = new THREE.Color(0xfff0c8);
-  const lightBridge = (x0, z0, x1, z1, w) => {
+  const lightBridge = (x0, z0, x1, z1, w, trace = 0) => {
     const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), ry = Math.atan2(dx, dz);
     const b = mesh(new THREE.BoxGeometry(w, 0.1, len), new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.16, depthWrite: false }), (x0 + x1) / 2, -0.06, (z0 + z1) / 2, gL); b.rotation.y = ry; b.userData.noShadow = true;
     for (const s of [-1, 1]) { const r = mesh(new THREE.BoxGeometry(0.05, 0.05, len), glow(0xfff6dc, { k: 1.6 }), (x0 + x1) / 2 + Math.cos(ry) * s * w / 2, 0.7, (z0 + z1) / 2 - Math.sin(ry) * s * w / 2, gL); r.rotation.y = ry; }
     const n = Math.ceil(len / 0.82), im = new THREE.InstancedMesh(tileGeo, tileMat, n), m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), sc = new THREE.Vector3(w * 0.96, 1, 1), pos = [];
     for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, p = new THREE.Vector3(x0 + dx * k, 0.0, z0 + dz * k); pos.push(p); im.setMatrixAt(i, m4.compose(p, q, sc)); im.setColorAt(i, tileCol.setScalar(0)); }
-    im.frustumCulled = false; gL.add(im); bridgeTiles.push({ im, pos, lv: new Float32Array(n) });
+    im.frustumCulled = false; gL.add(im); bridgeTiles.push({ im, pos, trace, lv: new Float32Array(n).fill(trace) });
     return b;
   };
   animated.push((t, dt, ctx) => {
@@ -822,12 +888,12 @@ export function buildWorld(scene, data, hooks) {
         const d = Math.hypot(B.pos[i].x - ctx.me.x, B.pos[i].z - ctx.me.z), want = d < 4.5 ? 1 : d < 7 ? (7 - d) / 2.5 : 0;
         B.lv[i] += (want - B.lv[i]) * Math.min(1, dt * (want > B.lv[i] ? 9 : 2.5));
         const shimmer = 0.85 + Math.sin(t * 3 + i * 0.7) * 0.15;
-        B.im.setColorAt(i, tileCol.copy(tileBase).multiplyScalar(B.lv[i] * 0.75 * shimmer));
+        B.im.setColorAt(i, tileCol.copy(tileBase).multiplyScalar(Math.max(B.trace, B.lv[i]) * (B.trace ? 1.12 : 0.75) * shimmer));
       }
       B.im.instanceColor.needsUpdate = true;
     }
   });
-  lightBridge(LX + 13.5, 2, LX + 28.5, 2, 2);
+  lightBridge(LX + 13.5, 2, LX + 28.5, 2, 2, 0.26);
   lightBridge(LX + 39, -7.5, LX + 39, -22, 2);
   lightBridge(LX + 39, 12.4, LX + 39, 20.2, 2);
   const rings = [];
