@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612052144';
-import { h, wrapText } from './util.js?v=202612052144';
-import { Avatar } from './avatars.js?v=202612052144';
-import { drawRune } from './secrets.js?v=202612052144';
+import { AVATARS } from './config.js?v=202612052216';
+import { h, wrapText } from './util.js?v=202612052216';
+import { Avatar } from './avatars.js?v=202612052229';
+import { drawRune } from './secrets.js?v=202612052216';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -993,7 +993,7 @@ export function buildWorld(scene, data, hooks) {
     bird.userData.wings.forEach((wing,i)=>{wing.rotation.z=(i?1:-1)*(.13+Math.sin(phase)*effort);});
   }
   const gulls=[];
-  const gullGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.2, -0.6, 0.12, 0.1, 0, 0, 0.1, 0, 0, -0.2, 0.6, 0.12, 0.1, 0, 0, 0.1], 3));
+
   for(let i=0;i<7;i++) gulls.push({b:createGull(gM),r:8+i*1.8,s:i*2.399,y:6.5+i*1.1,v:.18+i%3*.045,cx:i%2?7:-13,cz:-6-i%4*3});
   animated.push(t=>{
     if(!gM.visible) return;
@@ -1829,8 +1829,10 @@ export function buildWorld(scene, data, hooks) {
     aureole.material.fog = false;
     return [disc, aureole];
   }
-  const [sunA, sunHA] = makeSun(6.6, 0xeff4ff, 0xd8ddff, LX + 234, 44, -33);
-  const [sunB, sunHB] = makeSun(10, 0xffc578, 0xffaf55, LX + 243, 58, 18);
+  const [sunA, sunHA] = makeSun(7.5, 0xeff4ff, 0xd8ddff, LX + 226, 73, -60);
+  sunA.name = 'Sole d’argento';
+  const [sunB, sunHB] = makeSun(10.3, 0xffc578, 0xffaf55, LX + 236, 79, 63);
+  sunB.name = 'Sole d’oro';
   // stelle e lampare (di notte): le lampare sono luci calde e immobili, basse sull'orizzonte
   const starG = new THREE.BufferGeometry(), sp = []; for (let i = 0; i < 420; i++) { const a = rnd(0, 6.28), e = rnd(0.15, 1.4); sp.push(LX + 40 + Math.cos(a) * Math.cos(e) * 280, Math.sin(e) * 280, Math.sin(a) * Math.cos(e) * 280); }
   starG.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
@@ -2263,11 +2265,20 @@ export function buildWorld(scene, data, hooks) {
     open: () => [h('h2', {}, 'I Giardini Sospesi'), h('p', {}, 'Terrazze di cristallo che fluttuano a diverse altezze, collegate da ponti di luce. Questo albero cambia il colore delle foglie al ritmo di un respiro.'), h('p', {}, 'Giulia è rimasta ferma a guardarlo a lungo, e lo ha descritto sul taccuino nuovo che le ha regalato la Regina.')] });
   // gli uccelli con la coda lunga come quella degli aquiloni
   const kites = [];
+  const tailFeather = new THREE.SphereGeometry(1,9,6);
   for (let i = 0; i < 7; i++) {
-    const g = new THREE.Group(); gL.add(g);
-    mesh(gullGeo, new THREE.MeshBasicMaterial({ color: [0xff9ab8, 0x9ad8ff, 0xffe08a, 0xb8f0a8][i % 4], side: THREE.DoubleSide }), 0, 0, 0, g);
-    for (let k = 1; k <= 5; k++) { const tl = mesh(new THREE.PlaneGeometry(0.12, 0.12), new THREE.MeshBasicMaterial({ color: [0xff6a8a, 0x5ab8ff, 0xffc84a, 0x7ad868][i % 4], side: THREE.DoubleSide }), 0, -k * 0.05, k * 0.32, g); tl.rotation.z = Math.PI / 4; }
-    kites.push({ g, r: rnd(3, 7), s: rnd(0, 6), y: rnd(3.5, 6), v: rnd(0.25, 0.45) });
+    const g=createGull(gL);
+    g.name='Uccello dalla coda lunga';
+    const color=[0xb96c7c,0x6da4b6,0xc09851,0x83a789][i%4];
+    const plumage=new THREE.MeshStandardMaterial({color,roughness:.7,side:THREE.DoubleSide});
+    for(const wing of g.userData.wings) wing.children[0].material=[plumage,wingMats[1]];
+    const tail=new THREE.Group();tail.position.z=.19;g.add(tail);
+    for(const side of [-1,1]) for(let j=0;j<3;j++){
+      const feather=mesh(tailFeather,j===2?wingMats[1]:plumage,side*(.038+j*.031),-.04-j*.018,.22+j*.14,tail);
+      feather.scale.set(.032,.016,.32+j*.058);
+      feather.rotation.y=side*(.09+j*.06);
+    }
+    kites.push({g,tail,r:rnd(3,7),s:rnd(0,6),y:rnd(3.5,6),v:rnd(.25,.45)});
   }
   let chiamata = null;
   function callGardenBirds(x, z) { chiamata = { x, z, remaining: 9 }; }
@@ -2281,7 +2292,10 @@ export function buildWorld(scene, data, hooks) {
       const z = THREE.MathUtils.lerp(GZ + 3, chiamata?.z ?? GZ + 3, near);
       const y = THREE.MathUtils.lerp(o.y, 1.65 + i * 0.15, near);
       o.g.position.set(x + Math.cos(a) * radius, y + Math.sin(t * 1.4 + o.s) * 0.25, z + Math.sin(a) * radius);
-      o.g.rotation.y = -a; o.g.children[0].scale.y = 1 + Math.sin(t * 7 + o.s) * 0.6;
+      o.g.rotation.set(Math.sin(t*1.05+i)*.075,Math.atan2(Math.sin(a),-Math.cos(a)),-.19,'YXZ');
+      flapGull(o.g,t*11+i,.25+near*.35);
+      o.tail.rotation.x=.16+Math.sin(t*3+i)*.09;
+      o.tail.rotation.y=Math.sin(t*2.7+i)*.17;
     }
   });
   add({ id: 's-aquiloni', name: 'Uccelli dalla coda lunga', pos: [GXL + 3, 0.8, GZ + 3], radius: 1.5, hidden: true, secret: 'aquiloni', proximity: 2.2, markerY: 2.5, desc: 'Code lunghe come aquiloni.',
@@ -2313,26 +2327,148 @@ export function buildWorld(scene, data, hooks) {
     animated.push(t => { if (!gL.visible) return; const st = tideState(), since = st.on ? 0 : st.t - 9; saltLeft.material.opacity = st.on ? Math.min(1, st.t / 4) : Math.max(0.15, 1 - since / 120) * (0.85 + Math.sin(t * 2.2) * 0.15); }); }
   // --- il palazzo di sale e la sua porta altissima ---
   const PX = LX + 51.5;
-  const saltWhite = new THREE.MeshLambertMaterial({ color: 0xf8f4ec, emissive: 0x3a3020, flatShading: true });
-  mesh(new THREE.BoxGeometry(6, 14, 22), saltWhite, PX + 2.5, 6, GZ, gL);
-  for (const [dz, hh, r] of [[-9, 22, 1.8], [9, 20, 1.6], [-4, 27, 1.4], [5, 30, 1.7], [0, 34, 1.2]]) { mesh(new THREE.CylinderGeometry(r, r * 1.2, hh, 8), saltWhite, PX + 5 + Math.abs(dz) * 0.2, hh / 2 - 1, GZ + dz, gL); mesh(new THREE.ConeGeometry(r * 1.3, r * 3, 8), saltWhite, PX + 5 + Math.abs(dz) * 0.2, hh + r * 1.5 - 1, GZ + dz, gL); }
-  const doorTex = canvasTex(256, 512, (g, w, hh) => {
-    g.fillStyle = '#e8e0d0'; g.fillRect(0, 0, w, hh); g.strokeStyle = '#8a7a62'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, hh - 12); g.beginPath(); g.moveTo(w / 2, 10); g.lineTo(w / 2, hh - 10); g.stroke();
-    g.lineWidth = 3; g.strokeStyle = '#7a6a52';
-    // barche e onde in alto
-    for (const x of [64, 192]) { g.beginPath(); g.moveTo(x - 40, 120); g.lineTo(x + 40, 120); g.lineTo(x + 28, 140); g.lineTo(x - 28, 140); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(x, 120); g.lineTo(x, 62); g.lineTo(x + 30, 112); g.closePath(); g.stroke(); }
-    for (let y = 160; y < 180; y += 10) { g.beginPath(); for (let x = 10; x < w - 10; x += 20) g.quadraticCurveTo(x + 5, y - 6, x + 10, y); g.stroke(); }
-    // reti gettate in mare
-    g.beginPath(); for (let i = 0; i < 7; i++) { g.moveTo(30 + i * 12, 200); g.lineTo(90 + i * 6, 290); } for (let k = 0; k < 6; k++) { g.moveTo(30 + k * 6, 200 + k * 15); g.lineTo(120 - k * 4, 200 + k * 15); } g.stroke();
-    // figure con grandi ceste
-    for (const x of [70, 186]) { g.beginPath(); g.arc(x, 330, 12, 0, 7); g.stroke(); g.beginPath(); g.moveTo(x, 342); g.lineTo(x, 400); g.moveTo(x - 20, 360); g.lineTo(x + 20, 360); g.moveTo(x, 400); g.lineTo(x - 14, 440); g.moveTo(x, 400); g.lineTo(x + 14, 440); g.stroke(); g.beginPath(); g.ellipse(x + 30, 372, 18, 12, 0, 0, 7); g.stroke(); }
-    // conchiglie in basso
-    for (const x of [64, 128, 192]) { g.beginPath(); g.arc(x, 480, 16, Math.PI, 0); g.stroke(); for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x, 480); g.lineTo(x + k * 7, 466); g.stroke(); } }
+  const saltWhite = new THREE.MeshStandardMaterial({ color:0xf8f2e6, map:saltTex, bumpMap:saltBump,
+    bumpScale:.047,roughness:.72,emissive:0x352c2c,emissiveIntensity:.31 });
+  const palace = new THREE.Group(); palace.name='Palazzo di Alithea'; gL.add(palace);
+  const goldTrim = new THREE.MeshStandardMaterial({color:0xb69256,roughness:.42,metalness:.39});
+  const roofTile = new THREE.MeshStandardMaterial({color:0xb09dbe,roughness:.58,metalness:.18,bumpMap:saltBump,bumpScale:.036});
+  const courtStone = new THREE.MeshStandardMaterial({color:0xd9cbb9, map:streetTex,bumpMap:streetTex,bumpScale:.059,roughness:.86});
+  const alcove = new THREE.MeshStandardMaterial({color:0x493b5e,roughness:.43,emissive:0x9c6e8f,emissiveIntensity:.24});
+  const frontX = PX-.46;
+  const archGeo = (() => {
+    const path=new THREE.Shape();
+    path.moveTo(-.5,0);path.lineTo(.5,0);path.lineTo(.5,.72); path.absarc(0,.72,.5,0,Math.PI,false);
+    path.lineTo(-.5,0);
+    return new THREE.ShapeGeometry(path);
+  })();
+  const archTrim = new THREE.TorusGeometry(.5,.035,6,24,Math.PI);
+  function arcade(x,y,z,w,h,panes){
+    const dark=mesh(archGeo,alcove,x,y,z,palace);
+    dark.rotation.y=-Math.PI/2;dark.scale.set(w,h,1);
+    const outer=mesh(archTrim,goldTrim,x-.052,y+.72*h,z,palace);
+    outer.rotation.y=-Math.PI/2;outer.scale.set(w,h,1);
+    for(const side of [-1,1])box(.13,.74*h,.095,saltWhite,x-.053,y+.36*h,z+side*w*.5,palace);
+    box(.26,.12,w+.22,saltWhite,x-.095,y-.025,z,palace);
+    if(panes) {
+      box(.08,.72*h,.039,goldTrim,x-.08,y+.41*h,z,palace);
+      box(.08,.045,w*.94,goldTrim,x-.08,y+.68*h,z,palace);
+    }
+  }
+  box(7.62,13.7,22.3,saltWhite,PX+3.38,6.85,GZ,palace);
+  box(2.5,18.55,10.1,saltWhite,PX+.65,9.3,GZ,palace);
+  for (const [wide,height,z] of [[22.95,.27,12.76],[22.75,.28,9.82],[22.98,.32,.27]]) {
+    box(.57,height,wide,saltWhite,frontX-.07,z,GZ,palace);
+    box(.32,.058,wide-.18,goldTrim,frontX-.29,z-height*.24,GZ,palace);
+  }
+  for(const dz of [-9.94,-6.8,6.8,9.94]){
+    const z=GZ+dz;
+    box(1,.32,.94,saltWhite,frontX-.20,.23,z,palace);
+    mesh(new THREE.CylinderGeometry(.31,.44,8.0,12),saltWhite,frontX-.35,4.38,z,palace);
+    box(.91,.27,.87,saltWhite,frontX-.35,8.55,z,palace);
+    for(const y of [.48,8.32])mesh(new THREE.CylinderGeometry(.47,.47,.12,16),goldTrim,frontX-.35,y,z,palace);
+  }
+  for(const dz of [-8.32,-5.7,5.7,8.32]){
+    arcade(frontX-.035,2.1,GZ+dz,1.08,2.43,true);
+    arcade(frontX-.035,10.45,GZ+dz,.91,1.52,true);
+  }
+  // Torri affusolate, cornici aggettanti, tetti e finestre nelle lanterne.
+  for(const [dz,h,r] of [[-10.25,22,1.72],[10.45,22.6,1.71],[-5.65,26.8,1.55],[5.7,28.2,1.57],[0,31.8,1.39]]){
+    const x=PX+4.0+(Math.abs(dz)<.1?1.4:0),z=GZ+dz;
+    mesh(new THREE.CylinderGeometry(r*.88,r*1.13,h,16),saltWhite,x,h/2,z,palace);
+    for(const y of [h-7.5,h-3.6,h-.46]){
+      const w=r*(1.02+.11*(h-y)/h);
+      mesh(new THREE.CylinderGeometry(w,w,.24,16),y>h-1?goldTrim:saltWhite,x,y,z,palace);
+    }
+    const crown=mesh(new THREE.CylinderGeometry(r*.94,r*1.14,.68,16),saltWhite,x,h+.13,z,palace);
+    crown.name='Cornice della torre';
+    arcade(x-r*.86,h-6.3,z,.72,1.60,true);
+    arcade(x-r*.86,h-3.22,z,.65,1.69,true);
+    mesh(new THREE.ConeGeometry(r*1.12,r*3.06,22),roofTile,x,h+r*1.51+.43,z,palace);
+    mesh(new THREE.SphereGeometry(r*.106,10,8),goldTrim,x,h+r*3.08+.48,z,palace);
+  }
+  for(let i=0;i<5;i++){
+    const width=7.85-i*.74,x=frontX-1.42+i*.24,y=.039+i*.065;
+    box(.43,.079,width,courtStone,x,y,GZ,palace);
+  }
+  const doorTex = canvasTex(768,1024,(g,w,h)=>{
+    const stone=g.createLinearGradient(0,0,w,h);
+    stone.addColorStop(0,'#e1c99b');stone.addColorStop(.52,'#b49773');stone.addColorStop(1,'#755c4c');
+    g.fillStyle=stone;g.fillRect(0,0,w,h);
+    for(let i=0;i<3300;i++){
+      const x=(i*67+i*i*13)%w,y=(i*41+i*i*7)%h;
+      g.fillStyle=i%2?'#f4dfb32c':'#3e2e2933';g.fillRect(x,y,1+i%5,1+i%3);
+    }
+    g.strokeStyle='#654939';g.lineWidth=7;
+    for(const off of [19,42,60])g.strokeRect(off,off,w-2*off,h-2*off);
+    for(const bx of [192,576]){
+      const carve = draw => {
+        g.save();g.translate(-1,2.8);g.strokeStyle='#5e4235';g.lineWidth=7.2;g.beginPath();draw();g.stroke();g.restore();
+        g.save();g.translate(1,-.8);g.strokeStyle='#edd8ad';g.lineWidth=2.5;g.beginPath();draw();g.stroke();g.restore();
+      };
+      for(const row of [298,574,842]){
+        carve(()=>g.roundRect(bx-117,row-122,234,244,27));
+        for(const z of [-1,1]) {
+          carve(()=>{g.moveTo(bx+z*85,row-108);g.quadraticCurveTo(bx+z*55,row-66,bx+z*92,row-65);g.quadraticCurveTo(bx+z*105,row-68,bx+z*94,row-83);});
+        }
+      }
+      carve(()=>{
+        g.moveTo(bx-88,322);g.quadraticCurveTo(bx,347,bx+87,314);g.quadraticCurveTo(bx+63,359,bx+19,365);
+        g.quadraticCurveTo(bx-46,379,bx-88,322);
+        g.moveTo(bx-6,330);g.lineTo(bx-6,219);
+        g.quadraticCurveTo(bx+22,221,bx+62,298);g.quadraticCurveTo(bx+25,293,bx-6,315);
+        g.moveTo(bx-15,240);g.quadraticCurveTo(bx-58,272,bx-73,307);g.lineTo(bx-15,312);
+      });
+      for(let j=0;j<3;j++)carve(()=>{for(let k=0;k<8;k++){const x=bx-94+k*23,y=373+j*10;g.moveTo(x,y);g.quadraticCurveTo(x+10,y-6,x+22,y);}});
+      for(let j=0;j<10;j++)carve(()=>{
+        const x=bx-90+j*19;
+        g.moveTo(x,499+Math.abs(j-4)*4);g.quadraticCurveTo(bx+(j-4)*11,566,bx+(j-4)*8,647);
+        if(j<7){const y=515+j*19;g.moveTo(bx-94+j*7,y);g.quadraticCurveTo(bx,y+34,bx+85-j*6,y);}
+      });
+      for(const off of [-42,45])carve(()=>{
+        const x=bx+off;
+        g.ellipse(x,786,15,20,-.16,0,Math.PI*2);
+        g.moveTo(x-15,810);g.bezierCurveTo(x-28,824,x-24,872,x-33,895);
+        g.lineTo(x+23,895);g.bezierCurveTo(x+16,864,x+23,827,x+12,810);
+        g.moveTo(x-13,820);g.quadraticCurveTo(x+12,847,x+33,840);
+        g.moveTo(x+12,824);g.quadraticCurveTo(x+19,834,x+41,832);
+        g.moveTo(x+18,840);g.quadraticCurveTo(x+38,819,x+56,838);
+        g.lineTo(x+49,866);g.lineTo(x+29,866);g.lineTo(x+18,840);
+        g.moveTo(x-14,895);g.lineTo(x-20,913);g.moveTo(x+13,895);g.lineTo(x+18,913);
+      });
+    }
   });
-  const door = sign(4, 8, doorTex, PX - 0.52, 4, GZ, -Math.PI / 2, gL);
-  mesh(new THREE.TorusGeometry(2.3, 0.25, 6, 20, Math.PI), saltWhite, PX - 0.5, 8, GZ, gL).rotation.y = Math.PI / 2;
-  halo(0xfff2c8, 3, PX - 0.7, 8.6, GZ, gL, 0.6);
-  solid(PX, GZ, 1.2, 8);
+  const doorX=frontX-1.29;
+  for(const side of [-1,1]){
+    const z=GZ+side*1.284;
+    const relief=doorTex.clone();
+    relief.repeat.x=.5; relief.offset.x=side<0?.5:0;
+    const doorMat=new THREE.MeshStandardMaterial({map:relief,bumpMap:relief,bumpScale:.085,roughness:.59,metalness:.17});
+    const leaf=box(.22,8.55,2.54,doorMat,doorX,4.31,z,palace);
+    leaf.name='Battente con bassorilievi';
+    box(.37,.32,2.59,goldTrim,doorX-.055,.26,z,palace);
+    for(const inz of [-1,1])box(.23,8.47,.085,goldTrim,doorX-.12,4.29,z+inz*1.21,palace);
+    const handle=mesh(new THREE.TorusGeometry(.214,.046,10,22),goldTrim,doorX-.29,3.98,z-side*.84,palace);
+    handle.rotation.y=-Math.PI/2;
+    mesh(new THREE.SphereGeometry(.082,12,8),goldTrim,doorX-.16,4.19,z-side*.84,palace);
+  }
+  for(const side of [-1,1]){
+    const z=GZ+side*2.99;
+    box(1.34,.38,1.12,courtStone,doorX+.12,.26,z,palace);
+    for(let i=0;i<13;i++)box(.83,.732,.68,saltWhite,doorX+.18,.73+i*.60,z,palace);
+    box(1.15,.22,.93,courtStone,doorX+.08,8.75,z,palace);
+  }
+  for(let i=0;i<=26;i++){
+    const a=i/26*Math.PI;
+    const block=box(.78,.70,.48,i%6===0?courtStone:saltWhite,doorX+.13,8.70+Math.sin(a)*2.96,GZ+Math.cos(a)*2.96,palace);
+    block.rotation.x=a;
+  }
+  const tympanum=mesh(new THREE.CircleGeometry(2.58,44,0,Math.PI),courtStone,doorX+.08,8.58,GZ,palace);
+  tympanum.rotation.y=-Math.PI/2;
+  for(const [z,y,r,mat] of [[-.73,9.88,.41,saltWhite],[.74,9.93,.61,goldTrim]]){
+    const sun=mesh(new THREE.CylinderGeometry(r,r,.13,24),mat,doorX-.064,y,GZ+z,palace);
+    sun.rotation.z=Math.PI/2;
+  }
+  solid(doorX, GZ, .46, 6.78);
   add({ id: 'porta', name: 'La porta del palazzo', pos: [PX - 1.4, 1.4, GZ], radius: 2.8, markerY: 4.4, desc: 'Incisa con barche, reti e ceste.',
     open: () => [h('h2', {}, 'La porta del palazzo'),
       h('p', {}, 'Una porta altissima. Sulla superficie sono incise barche, reti gettate in mare, uomini e donne che raccolgono qualcosa con grandi ceste.'),
@@ -2422,7 +2558,7 @@ export function buildWorld(scene, data, hooks) {
     hemiL.color.setHSL(0.83, 0.6, 0.6 + k * 0.3);
     // i soli scendono uno dietro l'altro
     const set = p < 0.62 ? 0 : p < 0.75 ? (p - 0.62) / 0.13 : p < 0.92 ? 1 : 1 - (p - 0.92) / 0.08;
-    sunA.position.y = 44 - set * 62; sunB.position.y = 58 - Math.min(1, set * 1.15) * 76; sunHA.position.y = sunA.position.y; sunHB.position.y = sunB.position.y;
+    sunA.position.y = 73 - set * 90; sunB.position.y = 79 - Math.min(1, set * 1.15) * 98; sunHA.position.y = sunA.position.y; sunHB.position.y = sunB.position.y;
     stars.material.opacity = night * 0.95; lampare.material.opacity = night;
   });
   // la luce di Luminos (di notte resta un blu profondo: a Luminos il buio vero non arriva mai)

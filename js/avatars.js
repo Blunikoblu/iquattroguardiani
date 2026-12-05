@@ -165,12 +165,47 @@ function kid(c, r, o) {
   if (o.cargo) r.legs.forEach(({ upper }, i) => part(box(0.03, 0.09 * s, 0.07 * s), std(shade(o.pants, 0.85)), (i ? 1 : -1) * 0.07 * s, -0.17 * s, 0, upper));
 }
 // Adulti di Marechiaro e di Luminos (non sceglibili): Tonino, le raccoglitrici del sale, l'anziana del sale.
+let linen;
+function wovenCloth(color) {
+  if(!linen){
+    const c=document.createElement('canvas');c.width=c.height=64;
+    const g=c.getContext('2d');g.fillStyle='#ded9cc';g.fillRect(0,0,64,64);
+    for(let i=0;i<64;i+=2){
+      g.fillStyle=i%4?'#f7f2e239':'#82796929';
+      g.fillRect(i,0,1,64);g.fillRect(0,i,64,1);
+    }
+    linen=new THREE.CanvasTexture(c);linen.colorSpace=THREE.SRGBColorSpace;
+    linen.wrapS=linen.wrapT=THREE.RepeatWrapping;
+    linen.repeat.set(3,3);
+  }
+  const key='cloth-'+color;
+  if(!matCache.has(key))matCache.set(key,new THREE.MeshStandardMaterial({color,map:linen,bumpMap:linen,bumpScale:.009,roughness:.93}));
+  return matCache.get(key);
+}
 function adult(r, o) {
-  const cloth = std(o.cloth), skin = std(o.skin ?? 0xdba886), hairM = std(o.hair, { roughness: 0.7 }), pants = std(o.pants ?? o.cloth);
+  const cloth = o.robe ? wovenCloth(o.cloth) : std(o.cloth), skin = std(o.skin ?? 0xdba886), hairM = std(o.hair, { roughness: 0.7 }), pants = std(o.pants ?? o.cloth);
   r.hip = 0.74;
   const t = part(cap(0.19, 0.3), cloth, 0, 0.3, 0, r.body); t.scale.set(1.05, 1, 0.8);
-  if (o.apron) { const ap = part(box(0.3, 0.5, 0.02), std(o.apron), 0, 0.1, -0.16, r.body); }
-  if (o.robe) { const rb = part(G('robe', () => new THREE.CylinderGeometry(0.2, 0.32, 0.74, 14)), cloth, 0, -0.37, 0, r.body); }
+  if(o.apron){
+    const apron = o.robe ? wovenCloth(o.apron) : std(o.apron);
+    part(box(.32,.44,.026),apron,0,.146,-.157,r.body);
+    part(box(.345,.038,.036),std(o.apron),0,.19,-.177,r.body);
+    if(o.robe)part(box(.17,.13,.028),apron,.057,.086,-.175,r.body);
+  }
+  if(o.robe){
+    const dress=G('robe-folds',()=>{
+      const geo=new THREE.CylinderGeometry(.176,.292,.72,28,8);
+      const p=geo.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);
+        const fold=1+(.05+(.36-y)*.087)*Math.cos(a*11);
+        p.setXYZ(i,x*fold,y,z*fold*.83);
+      }
+      geo.computeVertexNormals();return geo;
+    });
+    part(dress,cloth,0,-.36,0,r.body);
+    part(box(.28,.067,.033),std(shade(o.cloth,.66)),0,-.688,-.221,r.body);
+  }
   r.headY = 0.76;
   face(r, { hair: o.hair, iris: 0x4a3a2a, brow: o.hair, skin: o.skin ?? 0xdba886 }, 0.85);
   const H = r.head;
@@ -183,7 +218,12 @@ function adult(r, o) {
   r.arms = [-1, 1].map(side => arm(r.body, side * 0.22, 0.48, 0.21, 0.20, 0.059, cloth, skin, false));
   if (o.basket) {
     const b = new THREE.Group(); b.position.set(0, -0.23, -0.14); r.arms[1].lower.add(b);
-    part(cyl(0.2, 0.15, 0.24, 12), std(0xb08a52), 0, -0.1, 0, b);
+    part(cyl(.20,.15,.23,18),wovenCloth(0xb79464),0,-.1,0,b);
+    for(let i=0;i<4;i++) {
+      const row=part(G('basket-row-'+i,()=>new THREE.TorusGeometry(.164+i*.01,.01,5,20)),std(i%2?0xa58051:0xc39d66),0,-.18+i*.052,0,b);
+      row.rotation.x=Math.PI/2;
+    }
+    part(G('basket-handle',()=>new THREE.TorusGeometry(.177,.018,6,20,Math.PI)),std(0xb78d59),0,.008,0,b);
     part(cyl(0.18, 0.18, 0.04, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c8).multiplyScalar(1.6) }), 0, 0.03, 0, b);
   }
   r.legs = o.robe ? [] : [-1, 1].map(side => leg(r.g, side * 0.10, r.hip, 0.34, 0.342, 0.072, pants, skin, std(0x3a2e26), std(0x605144), false));
