@@ -1,20 +1,22 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612052228';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052228';
-import { h } from './util.js?v=202612052228';
-import { audio } from './audio.js?v=202612052228';
-import { Avatar, previewRenderer } from './avatars.js?v=202612052228';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052239';
-import { createDiario } from './diario.js?v=202612052228';
-import { createPowers } from './powers.js?v=202612052228';
-import { createAttivita } from './attivita.js?v=202612052239';
-import { createLuoghi } from './luoghi.js?v=202612052228';
-import { RUNE_CACCIA } from './rune.js?v=202612052228';
-import { testo } from './testi.js?v=202612052228';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052228';
-import { createNet } from './net.js?v=202612052228';
-import { createUI } from './ui.js?v=202612052228';
+import { createFX } from './fx.js?v=202612052241';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052241';
+import { h } from './util.js?v=202612052241';
+import { audio } from './audio.js?v=202612052241';
+import { Avatar, prepareMarco, previewRenderer } from './avatars.js?v=202612052241';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052241';
+import { createDiario } from './diario.js?v=202612052241';
+import { createPowers } from './powers.js?v=202612052241';
+import { createAttivita } from './attivita.js?v=202612052241';
+import { createLuoghi } from './luoghi.js?v=202612052241';
+import { RUNE_CACCIA } from './rune.js?v=202612052241';
+import { testo } from './testi.js?v=202612052241';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052241';
+import { createNet } from './net.js?v=202612052241';
+import { createUI } from './ui.js?v=202612052241';
+
+const marcoLoading = prepareMarco();
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -137,6 +139,7 @@ function buildMe() {
   me.stone.visible = hasCurrentStone();
   scene.add(me.g); fx.cast(me.g);
 }
+await marcoLoading;
 buildMe();
 function setGuardian(id) {
   myChoice.av = id; store.set('av', id); buildMe(); me.play('party'); paintPower?.();
@@ -392,7 +395,7 @@ function takeStone(id) {
   const firstStone = secrets.badge('pietra');
   if (myChoice.av !== id) setGuardian(id);
   else { me.stone.visible = true; paintPower(); net.updateMe({ stone: true }); }
-  me.play('party');
+  me.play(id === 'marco' ? 'collect' : 'party');
   audio.light();
   world.footRing(player.pos.x, player.pos.z, guardian.col);
   ui.toast(firstStone

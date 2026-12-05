@@ -228,8 +228,52 @@ function adult(r, o) {
   }
   r.legs = o.robe ? [] : [-1, 1].map(side => leg(r.g, side * 0.10, r.hip, 0.34, 0.342, 0.072, pants, skin, std(0x3a2e26), std(0x605144), false));
 }
+const marcoParts = ['Head', 'Eyes', 'Torso', 'SleeveUpper', 'SleeveLower', 'TrouserUpper', 'TrouserLower', 'Shoe'];
+let marcoModel;
+export async function prepareMarco() {
+  const url = new URL('../models/marco.glb?v=1', import.meta.url);
+  try {
+    const [{ GLTFLoader }, response] = await Promise.all([
+      import('../addons/loaders/GLTFLoader.js'),
+      fetch(url, { signal: AbortSignal.timeout(6000) }),
+    ]);
+    if (!response.ok) return;
+    const { scene } = await new GLTFLoader().parseAsync(await response.arrayBuffer(), url.href);
+    const pieces = Object.fromEntries(marcoParts.map(name => [name, scene.getObjectByName(name)]));
+    if (marcoParts.every(name => pieces[name]?.isMesh || pieces[name]?.isGroup)) marcoModel = pieces;
+  } catch {
+    // Se il modello non si carica, usa il Guardiano già disponibile nel gioco.
+  }
+}
+function dressMarco(r) {
+  function replace(group, key, preserve, mirror = false) {
+    for (const child of [...group.children]) {
+      if (child.isMesh && child !== preserve) group.remove(child);
+    }
+    const model = marcoModel[key].clone(true);
+    if (mirror) model.scale.x *= -1;
+    group.add(model);
+  }
+  replace(r.body, 'Torso');
+  r.head.clear();
+  r.head.scale.setScalar(1);
+  const head = marcoModel.Head.clone(true), eyes = marcoModel.Eyes.clone(true);
+  r.head.add(head, eyes);
+  r.eyes = [];
+  r.arms.forEach(({ upper, lower }, i) => {
+    replace(upper, 'SleeveUpper');
+    replace(lower, 'SleeveLower', r.stone, i === 0);
+  });
+  for (const { upper, lower, foot } of r.legs) {
+    replace(upper, 'TrouserUpper');
+    replace(lower, 'TrouserLower');
+    replace(foot, 'Shoe');
+  }
+  r.g.userData.marcoPrototype = true;
+}
+
 const BUILDERS = {
-  marco(c, r) { kid(c, r, { top: 0x26489a, sleeve: 0x22418c, inner: 0x7a838c, big: true, hood: true, pants: 0x6a5a44, cargo: true, hair: 0x3d2414, brow: 0x2a1a10, style: 'messy', pack: 0x2e2620, pack2: 0x4a3a2c }); },
+  marco(c, r) { kid(c, r, { top: 0x26489a, sleeve: 0x22418c, inner: 0x7a838c, big: true, hood: true, pants: 0x6a5a44, cargo: true, hair: 0x3d2414, brow: 0x2a1a10, style: 'messy', pack: 0x2e2620, pack2: 0x4a3a2c }); if (marcoModel) dressMarco(r); },
   sophia(c, r) { kid(c, r, { top: 0xe8e4dc, short: true, pants: 0x5a7aa6, shorts: true, hair: 0x2a1a14, style: 'tail', pack: 0x2e2a28, pack2: 0x4a4038, shoe: 0x5a4a3a }); },
   giulia(c, r) {
     kid(c, r, { top: 0xcfc8bc, pants: 0x5a7090, hair: 0x9a6a3c, brow: 0x6a4424, style: 'long', glasses: true, pack: 0x8a7a64, pack2: 0x6a5a48, iris: 0x6a4a2a });
@@ -301,7 +345,7 @@ function emoteSprite(glyph) {
 const shadowGeo = new THREE.CircleGeometry(0.32, 12);
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
 
-const ANIMS = { wave: 2.0, laugh: 1.8, party: 2.6, hop: 0.6, meet: 1.3 };
+const ANIMS = { wave: 2.0, laugh: 1.8, party: 2.6, hop: 0.6, meet: 1.3, collect: 1.18 };
 
 export class Avatar {
   constructor(kind, color, nick, opts = {}) {
@@ -389,6 +433,12 @@ export class Avatar {
         headTilt += 0.13 * env;
       } else if (a.name === 'laugh') {
         lean += 0.17 * env; headPitch -= 0.21 * env; tilt += Math.sin(a.t * 15) * 0.035 * env;
+      } else if (a.name === 'collect') {
+        lean += 0.31 * env;
+        hipOffset -= 0.095 * env;
+        arms[1] += (p < 0.45 ? -0.78 : 0.78) * Math.sin(Math.PI * Math.min(1, Math.abs(p - 0.45) * 2.15));
+        elbows[1] += 0.96 * env;
+        headPitch += 0.21 * env;
       } else if (a.name === 'party' || a.name === 'hop') {
         hipOffset += 0.095 * env; arms[0] += 0.93 * env; arms[1] += 1.26 * env;
         spread[0] -= 0.32 * env; spread[1] += 0.32 * env;
