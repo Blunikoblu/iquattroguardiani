@@ -2482,7 +2482,7 @@ export function buildWorld(scene, data, hooks) {
     objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
-      grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
+      grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 0, z: 7, yaw: Math.PI },
     },
     marcoBoat, dolphins, stones, sea, caveExteriorSea, CAMMINI, apertura,
     // attrezzi per costruire le attività e i nuovi luoghi negli altri moduli
