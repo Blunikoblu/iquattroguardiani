@@ -786,7 +786,7 @@ export function buildWorld(scene, data, hooks) {
     const bakery = new THREE.Group();
     bakery.name = 'Interno esplorabile del forno di Donna Rosa';
     gM.add(bakery);
-    const bx = -8.5, front = 19.2, back = 24.65;
+    const bx = -8.5, front = 19.65, back = 24.65;
     const wood = lam(0x5d3925), oak = lam(0xa7794b), red = lam(0x784038);
     const glass = new THREE.MeshPhongMaterial({
       color: 0xc3e2e4, transparent: true, opacity: 0.13, depthWrite: false, shininess: 160, side: THREE.DoubleSide
@@ -816,7 +816,7 @@ export function buildWorld(scene, data, hooks) {
     solid(bx,back,hi-lo,0.28);
     villageCameraBlockers.push(box(7.06,0.22,back-front+0.39,roof,bx,height+0.11,(front+back)/2,bakery));
     box(7.05,0.18,back-front+0.25,retainingStone,bx,-0.09,(front+back)/2,bakery);
-    streetSlab('Pavimento del forno',lo,hi,front-0.16,back,0.012,0.012);
+    streetSlab('Pavimento del forno',lo,hi,front-0.23,back,0.012,0.012);
     areas.push({id:'soglia-forno',x0:doorLeft-0.07,x1:doorRight+0.07,z0:18.55,z1:20.55},
       {id:'interno-forno',x0:lo,x1:hi,z0:19.58,z1:back});
     for (const x of [doorLeft,doorRight]) box(0.075,2.38,0.34,wood,x,1.19,front,bakery);
