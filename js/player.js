@@ -70,7 +70,7 @@ export function createPlayer(canvas, collider, opts) {
 
   const keys = {};
   const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
-  addEventListener('keydown', e => { if (typing()) return; keys[e.code] = true; if (e.code === 'Space' && enabled) { e.preventDefault(); jump(); } });
+  addEventListener('keydown', e => { if (typing()) return; keys[e.code] = true; if (e.code === 'Space' && enabled) { e.preventDefault(); if (!e.repeat) jump(); } });
   function jump() { if (!grounded || seated) return false; vy = 5.4; grounded = false; opts.onJump?.(); return true; }
   addEventListener('keyup', e => { keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -119,8 +119,20 @@ export function createPlayer(canvas, collider, opts) {
   const tooHigh = (x, z) => { const g = groundAt(x, z); return g != null && g > y + 0.45; };
   function tryMove(sx, sz) {
     const x = pos.x, z = pos.z;
-    if (sx && !collider.blocked(x + sx, z) && !tooHigh(x + sx, z)) pos.x += sx;
-    if (sz && !collider.blocked(pos.x, z + sz) && !tooHigh(pos.x, z + sz)) pos.z += sz;
+    const steps = Math.max(1, Math.ceil(Math.hypot(sx, sz) / (collider.R * 0.5)));
+    const dx = sx / steps, dz = sz / steps;
+    const canMove = (x, z) => !collider.blocked(x, z) && !tooHigh(x, z);
+    for (let i = 0; i < steps; i++) {
+      if (canMove(pos.x + dx, pos.z + dz)) { pos.x += dx; pos.z += dz; continue; }
+      // When blocked diagonally, follow the wall in the dominant input direction.
+      if (Math.abs(dx) >= Math.abs(dz)) {
+        if (dx && canMove(pos.x + dx, pos.z)) pos.x += dx;
+        else if (dz && canMove(pos.x, pos.z + dz)) pos.z += dz;
+      } else {
+        if (dz && canMove(pos.x, pos.z + dz)) pos.z += dz;
+        else if (dx && canMove(pos.x + dx, pos.z)) pos.x += dx;
+      }
+    }
     return Math.hypot(pos.x - x, pos.z - z);
   }
 
@@ -169,6 +181,9 @@ export function createPlayer(canvas, collider, opts) {
       }
       // gravità: si cade dove non c'è terreno, si atterra sulle piattaforme
       const g = groundAt(pos.x, pos.z), floor = g == null ? -Infinity : g;
+      const stepDown = grounded && vy === 0 && y > floor && opts.followGround?.(pos.x, pos.z)
+        && y - floor <= Math.hypot(pos.x - ox, pos.z - oz) * 0.57 + 0.012;
+      if (stepDown) y = floor;
       if (vy > 0 || y > floor + 0.001) { vy -= 15 * dt; y += vy * dt; grounded = false; if (y <= floor) { y = floor; vy = 0; grounded = true; opts.onLand?.(); } }
       else { y = floor; grounded = true; }
       if (y < -7) { y = 0; vy = 0; grounded = true; opts.onFall?.(); }

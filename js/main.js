@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612042307';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612042307';
-import { h } from './util.js?v=202612042307';
-import { audio } from './audio.js?v=202612042307';
-import { Avatar, previewRenderer } from './avatars.js?v=202612042307';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612042307';
-import { createDiario } from './diario.js?v=202612042307';
-import { createPowers } from './powers.js?v=202612042307';
-import { createAttivita } from './attivita.js?v=202612042307';
-import { createLuoghi } from './luoghi.js?v=202612042307';
-import { RUNE_CACCIA } from './rune.js?v=202612042307';
-import { testo } from './testi.js?v=202612042307';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612042307';
-import { createNet } from './net.js?v=202612042307';
-import { createUI } from './ui.js?v=202612042307';
+import { createFX } from './fx.js?v=202612052144';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052144';
+import { h } from './util.js?v=202612052144';
+import { audio } from './audio.js?v=202612052144';
+import { Avatar, previewRenderer } from './avatars.js?v=202612052144';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052205';
+import { createDiario } from './diario.js?v=202612052144';
+import { createPowers } from './powers.js?v=202612052144';
+import { createAttivita } from './attivita.js?v=202612052205';
+import { createLuoghi } from './luoghi.js?v=202612052144';
+import { RUNE_CACCIA } from './rune.js?v=202612052144';
+import { testo } from './testi.js?v=202612052144';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052144';
+import { createNet } from './net.js?v=202612052144';
+import { createUI } from './ui.js?v=202612052144';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -69,6 +69,7 @@ const world = buildWorld(scene, data, hooks);
 
 const fx = createFX(renderer, scene, camera, { isTouch, quality: store.get('grafica', null) });
 fx.makeWater(world.sea);
+fx.makeWater(world.caveExteriorSea);
 
 // ---------- Sicurezza: nascondere, silenziare, segnalare (solo su questo dispositivo, tranne la segnalazione) ----------
 const safety = { hidden: new Set(), hideAll: store.get('nascondi', '0') === '1', mute: store.get('muto', '0') === '1' };
@@ -105,29 +106,48 @@ const player = createPlayer(canvas, collider, {
   groundAt: (x, z) => attivita.groundAt(x, z),
   onFall: () => attivita.onFall(),
   onJump: () => audio.tone(520),
+  followGround: (x, z) => regionOf(x) === 'M' && world.villageGround(x, z) != null,
 });
-const routeTo = (x, z, then) => player.walkTo(x, z, then);
+function routeTo(x, z, then) {
+  const waypoints = regionOf(player.pos.x) === 'M' && regionOf(x) === 'M'
+    ? world.villageWaypoints(player.pos, { x, z }) : [];
+  function next() {
+    const point = waypoints.shift();
+    if (point) player.walkTo(point.x, point.z, () => {
+      if (Math.hypot(player.pos.x - point.x, player.pos.z - point.z) <= 0.2) next();
+    });
+    else player.walkTo(x, z, then);
+  }
+  next();
+}
 
 // ---------- Il mio personaggio ----------
 let myChoice = { nick: store.get('nick', ''), av: store.get('av', 'marco') };
 if (!AVATARS.some(a => a.id === myChoice.av)) myChoice.av = 'marco';
+const priorStones = store.get('pietreRaccolte', null);
+const collectedStones = new Set((priorStones ?? (secrets.hasBadge('pietra') ? myChoice.av : '')).split(',').filter(id=>AVATARS.some(a=>a.id===id)));
+if (priorStones == null && collectedStones.size) store.set('pietreRaccolte', [...collectedStones].join(','));
+const hasCurrentStone = () => collectedStones.has(myChoice.av);
 const colOf = id => AVATARS.find(a => a.id === id)?.col || '#f5c56b';
 let me = null;
 function buildMe() {
   if (me) { scene.remove(me.g); me.dispose(); }
-  me = new Avatar(myChoice.av, colOf(myChoice.av), null); scene.add(me.g); fx.cast(me.g);
+  me = new Avatar(myChoice.av, colOf(myChoice.av), null);
+  me.stone.visible = hasCurrentStone();
+  scene.add(me.g); fx.cast(me.g);
 }
 buildMe();
 function setGuardian(id) {
   myChoice.av = id; store.set('av', id); buildMe(); me.play('party'); paintPower?.();
-  net.updateMe({ av: id });
-  ui.toast(`Adesso sei ${AVATARS.find(a => a.id === id).nome}. ${testo('potere-' + id)}`);
+  net.updateMe({ av: id, stone: hasCurrentStone() });
+  ui.toast(`Adesso sei ${AVATARS.find(a => a.id === id).nome}. ${hasCurrentStone() ? testo('potere-' + id) : 'Trova la sua pietra nella Grotta dei Sussurri.'}`);
 }
 
 // ---------- Altri visitatori ----------
 const others = new Map(); // id -> { meta, av, x, z, r, has, seen, metT }
 function addOther(id, meta) {
   const av = new Avatar(meta.av, meta.col, meta.nick);
+  av.stone.visible = meta.stone;
   av.g.visible = false; scene.add(av.g); fx.cast(av.g);
   others.set(id, { meta, av, x: 0, z: 0, r: 0, has: false, seen: performance.now(), metT: -1e9 });
 }
@@ -151,7 +171,7 @@ const net = createNet({
       const vis = o.av.g.visible, pos = o.av.g.position.clone(), rot = o.av.g.rotation.y, keep = { x: o.x, y: o.y, z: o.z, r: o.r, pose: o.pose, has: o.has, seen: o.seen, metT: o.metT };
       removeOther(id); addOther(id, meta);
       const n = others.get(id); Object.assign(n, keep); n.av.g.position.copy(pos); n.av.g.rotation.y = rot; n.av.g.visible = vis;
-    } else { if (o.meta.nick !== meta.nick) o.av.setNick(meta.nick); o.meta = meta; }
+    } else { if (o.meta.nick !== meta.nick) o.av.setNick(meta.nick); o.av.stone.visible = meta.stone; o.meta = meta; }
   },
   onPeerLeave: (id, meta, silent) => { removeOther(id); if (!silent && entered) { ui.toast(`${meta.nick} è tornato a Marechiaro`, 'leave'); audio.leave(); } },
   onPos: (id, x, z, r, y, pose) => {
@@ -161,7 +181,7 @@ const net = createNet({
   },
   onAct: (id, k, d) => {
     const o = others.get(id); if (!o) return;
-    if (k === 'pw') { const quiet = safety.hideAll || safety.hidden.has(id); powers.remote(d.g, o.x, o.y || 0, o.z, d.s, id, quiet); return; }
+    if (k === 'pw') { if (!o.meta.stone || o.meta.av !== d.g) return; const quiet = safety.hideAll || safety.hidden.has(id); powers.remote(d.g, o.x, o.y || 0, o.z, d.s, id, quiet); return; }
     if ((safety.mute || safety.hidden.has(id)) && (k === 'gara' && d.c === 'call')) return;
     attivita.onAct(id, k, d, o);
   },
@@ -212,8 +232,9 @@ function pickTarget() {
     if (o.proximity && dist < o.proximity && o.secret && !secrets.has(o.secret) && !riding) use(o);
     if (!o._near) continue;
     const dot = dist > 0.01 ? (dx * fx + dz * fz) / dist : 1;
-    const s = dot - dist * 0.12 + (o.hidden ? -0.1 : 0);
-    if ((dot > 0.15 || (isTouch && !o.hidden && dist <= r * 0.8)) && s > bestS) { best = o; bestS = s; }
+    const close = !o.hidden && dist <= Math.min(1.05, r * 0.8);
+    const s = dot - dist * 0.21 + (close ? 0.5 : 0) + (o.hidden ? -0.1 : 0);
+    if ((dot > 0.15 || close || (isTouch && !o.hidden && dist <= r * 0.8)) && s > bestS) { best = o; bestS = s; }
   }
   return best;
 }
@@ -267,7 +288,9 @@ function onTap(x, y) {
   if (best?.id) { const o = others.get(best.id); if (o) routeTo(o.av.g.position.x + 0.9, o.av.g.position.z + 0.9, () => { player.lookAt(o.av.g.position.x, o.av.g.position.z); say('wave', best.id); }); return; }
   ndc.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1); ray.setFromCamera(ndc, camera);
   ground.constant = -(attivita.groundAt(player.pos.x, player.pos.z) ?? 0);
-  if (ray.ray.intersectPlane(ground, tmp)) {
+  const street = regionOf(pos.x) === 'M' ? ray.intersectObjects(world.villageStreets, false)[0] : null;
+  if (street) tmp.copy(street.point);
+  if (street || ray.ray.intersectPlane(ground, tmp)) {
     if (Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z) > 40) return;
     if (!collider.blocked(tmp.x, tmp.z)) { routeTo(tmp.x, tmp.z); showTapMark(tmp); }
   }
@@ -279,7 +302,7 @@ function showTapMark(p) { tapMark.position.set(p.x, 0.05 + (attivita.groundAt(p.
 
 addEventListener('keydown', e => {
   if (!entered || e.target.tagName === 'INPUT' || ui.panelOpen) return;
-  if ((e.code === 'KeyE' || e.code === 'Enter') && current) { e.preventDefault(); use(current); return; }
+  if (!e.repeat && (e.code === 'KeyE' || e.code === 'Enter') && current) { e.preventDefault(); use(current); return; }
   if (e.code === 'KeyV') { setView(viewMode === 'terza' ? 'prima' : 'terza'); return; }
   if (e.code === 'KeyM') { toggleAudio(); return; }
   const em = EMOTES.find(x => x.key === e.key); if (em) say(em.id);
@@ -293,6 +316,7 @@ function setView(v) {
 }
 $('cross').classList.toggle('third', viewMode === 'terza');
 const camTarget = new THREE.Vector3(), camWant = new THREE.Vector3();
+const cameraRay = new THREE.Raycaster();
 let camDist = 1, camFloor = 0;
 function updateCamera(dt, zona) {
   const p = player.pos, yaw = player.yaw;
@@ -312,7 +336,19 @@ function updateCamera(dt, zona) {
   const dist = inTunnel ? 2 : portrait ? 4.35 : 3.8;
   camTarget.set(p.x, camFloor + (riding ? 0.9 : 1.25), p.z);
   camWant.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-  const f = inTunnel ? cameraClearance(camTarget, camWant, (x, y, z) => y < 2.22 && collider.open(x, z, 0.12)) : 1;
+  let f = inTunnel ? cameraClearance(camTarget, camWant, (x, y, z) => y < 2.22 && collider.open(x, z, 0.12)) : 1;
+  if (zona === 'grotta' && p.z >= 18 && camWant.z < 17.93) {
+    f = Math.min(f, (camTarget.z - 17.93) / (camTarget.z - camWant.z));
+  }
+  if (!riding && zona === 'marechiaro' && p.z > 18 && p.z < 57) {
+    const direction = cameraRay.ray.direction.subVectors(camWant, camTarget);
+    const length = direction.length();
+    cameraRay.ray.origin.copy(camTarget);
+    direction.normalize();
+    cameraRay.far = length;
+    const [barrier] = cameraRay.intersectObjects(world.villageCameraBlockers, false);
+    if (barrier) f = Math.max(0, (barrier.distance - 0.19) / length);
+  }
   camDist = Math.min(f, camDist + (f - camDist) * Math.min(1, dt * 10));
   if (camDist * dist < 0.66) { firstPerson(); return; }
   me.g.visible = true;
@@ -349,13 +385,17 @@ function takeStone(id) {
   const guardian = AVATARS.find(a => a.id === id);
   if (!guardian) return;
   ui.closePanel();
+  collectedStones.add(id);
+  store.set('pietreRaccolte', [...collectedStones].join(','));
   const firstStone = secrets.badge('pietra');
   if (myChoice.av !== id) setGuardian(id);
-  else { me.play('party'); ui.toast(`La pietra ti riconosce, ${guardian.nome}.`); }
-  if (firstStone) {
-    audio.light();
-    setTimeout(() => ui.toast('La superficie del lago si solleva in un arco di luce. Oltre l’arco c’è una spiaggia bianca, sotto due soli.'), 900);
-  }
+  else { me.stone.visible = true; paintPower(); net.updateMe({ stone: true }); }
+  me.play('party');
+  audio.light();
+  world.footRing(player.pos.x, player.pos.z, guardian.col);
+  ui.toast(firstStone
+    ? `Pietra ${guardian.pietra} raccolta. L’arco di luce verso Luminos è aperto.`
+    : `Pietra ${guardian.pietra} raccolta. Il tuo dono è ${guardian.dono}.`, 'found');
 }
 // la traversata: da Marechiaro si esce in barca, si gira al largo e si doppia il promontorio
 const RIDE = new THREE.CatmullRomCurve3(
@@ -389,20 +429,33 @@ function rideStep(dt, time) {
   r.b.g.position.set(ridePosition.x, -0.3 + Math.sin(time * 2) * 0.06, ridePosition.z);
   r.b.g.rotation.set(Math.sin(time * 1.1) * 0.018, yaw, Math.sin(time * 1.6) * 0.05, 'YXZ');
   player.teleport(ridePosition.x, ridePosition.z, yaw); player.look(yaw, -0.15);
-  // i delfini, accanto alla barca
+  // Il branco raggiunge subito la fiancata al largo, con salti sfalsati.
   world.dolphins.forEach((d, i) => {
-    const ph = (time * 0.9 + i * 0.6) % 2.4, j = ph < 1.2 ? Math.sin(ph / 1.2 * Math.PI) : -1;
-    d.visible = k > 0.25 && k < 0.85;
-    d.position.set(ridePosition.x + Math.cos(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.sin(yaw) * (i * 1.4 - 1), -0.5 + j * 1.3, ridePosition.z - Math.sin(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.cos(yaw) * (i * 1.4 - 1));
-    d.rotation.set(-Math.cos(ph / 1.2 * Math.PI) * 0.9, yaw, 0);
+    const elapsed = r.t - i * 0.31;
+    const phase = (elapsed % 2.45) / 0.88;
+    d.visible = elapsed >= 0 && phase < 1 && k < 0.94;
+    if (!d.visible) return;
+    const side = i < 2 || k < 0.22 ? 1 : -1;
+    const lateral = side * (1.85 + (i % 2) * 0.75 + phase * 0.48);
+    const ahead = 2.55 + (i % 2) * 2.2 + phase * 1.65;
+    d.position.set(
+      ridePosition.x + rideTangent.x * ahead - rideTangent.z * lateral,
+      -0.47 + Math.sin(phase * Math.PI) * 1.38,
+      ridePosition.z + rideTangent.z * ahead + rideTangent.x * lateral);
+    d.rotation.set(-Math.cos(phase * Math.PI) * 0.95, yaw, 0);
+    d.userData.flukes.rotation.x = Math.PI / 2 + Math.sin(phase * Math.PI * 2) * 0.18;
   });
-  if (k > 0.45 && !r.dol) { r.dol = true; secrets.discover('delfini', tmp.set(ridePosition.x, 1, ridePosition.z)); ui.toast('«Tursiopi», dice Giulia. Luca chiude gli occhi e sorride: «Sono felici. Dicono che oggi è un giorno speciale.»'); }
+  if (r.t > 1.05 && !r.dol) {
+    r.dol = true;
+    secrets.discover('delfini', tmp.set(ridePosition.x, 1, ridePosition.z));
+    ui.toast('«Tursiopi», dice Giulia. Luca chiude gli occhi e sorride: «Sono felici. Dicono che oggi è un giorno speciale.»');
+  }
   if (k >= 1 && !r.done) {
     r.done = true;
     fadeTo(() => {
       world.dolphins.forEach(d => { d.visible = false; });
       r.b.riding = false; r.b.g.position.set(2.75, -0.3, 3.2); r.b.g.rotation.set(0, 0, 0);
-      r.b.g.rotation.set(0, 0, 0); riding = null;
+      riding = null;
       const q = world.points.grotta; player.teleport(q.x, q.z, q.yaw);
       ui.toast('Doppiato il promontorio, la Grotta dei Sussurri compare alla base della scogliera: un\'apertura bassa e nera nella roccia.');
     }, '#e8f4ff');
@@ -538,12 +591,12 @@ $('secretsBtn').onclick = openTaccuino;
 
 // ---------- La pietra (potere) e il salto ----------
 const powerBtn = $('powerBtn'), jumpBtn = $('jumpBtn');
-function usePower() { if (!entered || riding || ui.panelOpen) return; audio.unlock(); me.play('hop'); powers.use(myChoice.av, player.pos, player.y, (g, s) => net.act('pw', s ? { g, s } : { g })); }
-function paintPower() { const a = AVATARS.find(x => x.id === myChoice.av); powerBtn.style.setProperty('--c', a.col); powerBtn.setAttribute('aria-label', `Usa la pietra ${a.pietra}: ${a.dono}`); powerBtn.title = `${a.dono} (F)`; }
+function usePower() { if (!entered || riding || ui.panelOpen) return; if (!hasCurrentStone()) { ui.toast('Prima raccogli la pietra di questo Guardiano nella Grotta dei Sussurri.'); return; } audio.unlock(); me.play('hop'); powers.use(myChoice.av, player.pos, player.y, (g, s) => net.act('pw', s ? { g, s } : { g })); }
+function paintPower() { powerBtn.hidden = !hasCurrentStone(); const a = AVATARS.find(x => x.id === myChoice.av); powerBtn.style.setProperty('--c', a.col); powerBtn.setAttribute('aria-label', `Usa la pietra ${a.pietra}: ${a.dono}`); powerBtn.title = `${a.dono} (F)`; }
 powerBtn.onclick = usePower;
 jumpBtn.onclick = () => { if (entered && !ui.panelOpen) player.jump(); };
 if (isTouch) jumpBtn.hidden = false;
-addEventListener('keydown', e => { if (e.code === 'KeyF' && entered && !ui.panelOpen && e.target.tagName !== 'INPUT') usePower(); });
+addEventListener('keydown', e => { if (!e.repeat && e.code === 'KeyF' && entered && !ui.panelOpen && e.target.tagName !== 'INPUT') usePower(); });
 paintPower();
 
 // ---------- Primi passi: cinque azioni, senza muri di testo ----------
@@ -582,11 +635,11 @@ let entered = false;
 let last = performance.now(), slowFrames = 0, manual = false, manualTime = 0;
 function frame(t) {
   if (manual) { requestAnimationFrame(frame); return; }
-  const dt = Math.min((t - last) / 1000, 0.05); last = t;
-  tick(dt, t / 1000);
+  const elapsed = (t - last) / 1000; last = t;
+  tick(Math.min(elapsed, 0.05), t / 1000, elapsed);
   requestAnimationFrame(frame);
 }
-function tick(dt, time) {
+function tick(dt, time, frameTime = dt) {
   player.enabled = entered && !ui.panelOpen && !riding;
   if (riding) rideStep(dt, time);
   const mySpeed = player.update(dt);
@@ -667,9 +720,9 @@ function tick(dt, time) {
 
   if (cinema) cinema(dt); else updateCamera(dt, zona);
   if (window.__lu?.camHook) window.__lu.camHook(camera, time, dt); // riprese dei video
-  if (!manual && dt > 0.034) { if (++slowFrames > 90 && pixelRatio > 0.75) { pixelRatio = Math.max(0.75, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false); fx.resize(); slowFrames = 0; } }
+  if (!manual && frameTime > 0.038) { if (++slowFrames > 90 && pixelRatio > 0.75) { pixelRatio = Math.max(0.75, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false); fx.resize(); slowFrames = 0; } }
   else slowFrames = Math.max(0, slowFrames - 1);
-  fx.render(dt, p, luoghi.groupOf(reg) || world.groupOf(reg));
+  fx.render(dt, p, luoghi.groupOf(reg) || world.groupOf(reg), manual ? 0 : frameTime);
 }
 requestAnimationFrame(frame);
 
@@ -724,14 +777,14 @@ await flyover();
 entered = true;
 document.body.classList.add('in-game'); paintRegion(myZone);
 diaryReady = true;
-$('secretsBtn').hidden = false; powerBtn.hidden = false;
+$('secretsBtn').hidden = false; paintPower();
 attivita.mute = safety.mute;
 secrets.setDove(ZONES[myZone]?.nome || ''); secrets.luogo(myZone);
 refreshViaggio(); tutorial.refresh();
 // arrivo dal QR code stampato nel libro: un piccolo benvenuto e un distintivo (nessun dato raccolto)
 if (new URLSearchParams(location.search).get('da') === 'libro') setTimeout(() => { secrets.badge('lettore'); ui.toast('📖 Benvenuto dal libro! Le pagine continuano qui.'); }, 2500);
 audio.unlock();
-net.start({ nick: choice.nick, av: choice.av, zona: myZone });
+net.start({ nick: choice.nick, av: choice.av, zona: myZone, stone: hasCurrentStone() });
 ui.toast(`Benvenuto a Marechiaro, ${choice.nick}. Il rombo dorato indica che puoi interagire. La barca di Marco è legata al molo.`);
 setTimeout(() => { $('help').style.opacity = 0; }, 14000);
 

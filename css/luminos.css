@@ -304,3 +304,9 @@ body:not(.in-game) :is(.hud,#netStatus,#areaTag,#cross,#help,#emoteBox,#joy,#jum
   #joy{width:94px;height:94px}
   #prompt{bottom:calc(18px + env(safe-area-inset-bottom));max-width:48vw}
 }
+
+/* Azioni e conferme leggibili anche sopra il mare e il sale. */
+#prompt { border: 1px solid #fff0c1; box-shadow: 0 3px 14px #10122199, 0 0 0 3px #211a2d80; }
+#prompt:focus-visible, #viaggioBtn:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.toast.found { background: #222137; color: #fff5d8; font-weight: 650; }
+#viaggioBtn strong { text-wrap: balance; }

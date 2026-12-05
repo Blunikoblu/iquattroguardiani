@@ -4,8 +4,8 @@
 // - NIENTE testo libero: chi riceve accetta solo nomi e frasi che esistono già nelle liste del mondo.
 // - Accesso anonimo invisibile (sessione per scheda, in sessionStorage). Nessuna email, nessun dato personale.
 // - Se qualcosa non va: canale pubblico di ripiego, poi modalità individuale.
-import { SUPABASE_URL, SUPABASE_KEY, CHANNEL_PRIVATE, CHANNEL_PUBLIC, NET, AVATARS, EMOTES, FRASI, WORLD, ZONES, isNome } from './config.js?v=202612042307';
-import { clamp, randomId } from './util.js?v=202612042307';
+import { SUPABASE_URL, SUPABASE_KEY, CHANNEL_PRIVATE, CHANNEL_PUBLIC, NET, AVATARS, EMOTES, FRASI, WORLD, ZONES, isNome } from './config.js?v=202612052144';
+import { clamp, randomId } from './util.js?v=202612052144';
 
 const AV = new Map(AVATARS.map(a => [a.id, a]));
 const SAY_IDS = new Set([...EMOTES.map(e => e.id), ...FRASI.map(f => f.id)]);
@@ -20,7 +20,7 @@ export function createNet(h) {
   let last = { x: 0, z: 0, r: 0, pose: '', sent: 0, sx: 99, sz: 99, sr: 99, spose: '' };
   let sbPromise = null, lastSay = 0, connecting = false;
   function client() {
-    sbPromise ||= import('../supabase.min.js?v=202612042307').then(({ createClient }) => (sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    sbPromise ||= import('../supabase.min.js?v=202612052144').then(({ createClient }) => (sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { storage: window.sessionStorage, storageKey: 'luminos-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       realtime: { params: { eventsPerSecond: 20 }, heartbeatIntervalMs: 20000 },
     })));
@@ -31,7 +31,7 @@ export function createNet(h) {
 
   function validMeta(m) {
     if (!m || typeof m !== 'object' || !AV.has(m.a) || !isNome(m.n)) return null;
-    return { nick: m.n, av: m.a, col: AV.get(m.a).col, zona: ZONE_IDS.has(m.z) ? m.z : 'marechiaro' };
+    return { nick: m.n, av: m.a, col: AV.get(m.a).col, zona: ZONE_IDS.has(m.z) ? m.z : 'marechiaro', stone: m.s === true };
   }
 
   function allow(id) {
@@ -52,7 +52,7 @@ export function createNet(h) {
     for (const [id, m] of next) {
       const old = peers.get(id);
       if (!old) h.onPeerJoin?.(id, m, joinedOnce);
-      else if (old.nick !== m.nick || old.av !== m.av || old.zona !== m.zona) h.onPeerUpdate?.(id, m);
+      else if (old.nick !== m.nick || old.av !== m.av || old.zona !== m.zona || old.stone !== m.stone) h.onPeerUpdate?.(id, m);
     }
     for (const [id, m] of peers) if (!next.has(id)) h.onPeerLeave?.(id, m);
     peers = next; joinedOnce = true;
@@ -63,7 +63,7 @@ export function createNet(h) {
     if (!p || typeof p.i !== 'string' || !peers.has(p.i) || !allow(p.i)) return;
     const x = +p.x, z = +p.z, r = +p.r, y = p.y == null ? 0 : +p.y;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(r) || !Number.isFinite(y)) return;
-    h.onPos?.(p.i, clamp(x, WORLD.x0, WORLD.x1), clamp(z, WORLD.z0, WORLD.z1), Math.atan2(Math.sin(r), Math.cos(r)), clamp(y, -8, 12), p.p === 'seat' || p.p === 'air' ? p.p : '');
+    h.onPos?.(p.i, clamp(x, WORLD.x0, WORLD.x1), clamp(z, WORLD.z0, WORLD.z1), Math.atan2(Math.sin(r), Math.cos(r)), clamp(y, -8, 15), p.p === 'seat' || p.p === 'air' ? p.p : '');
   }
   // Attività condivise: ogni tipo di messaggio ha il suo controllo. Niente testo libero, solo codici e numeri.
   const G4 = new Set(['marco', 'sophia', 'giulia', 'luca']);
@@ -166,7 +166,7 @@ export function createNet(h) {
   }
   setInterval(() => sendPos(last.x, last.z, last.r), NET.heartbeatMs);
 
-  const toMeta = m => ({ n: isNome(m.nick) ? m.nick : 'Onda Gentile', a: AV.has(m.av) ? m.av : 'marco', z: ZONE_IDS.has(m.zona) ? m.zona : 'marechiaro' });
+  const toMeta = m => ({ n: isNome(m.nick) ? m.nick : 'Onda Gentile', a: AV.has(m.av) ? m.av : 'marco', z: ZONE_IDS.has(m.zona) ? m.zona : 'marechiaro', s: m.stone === true });
 
   return {
     myId,
@@ -180,7 +180,8 @@ export function createNet(h) {
       else if (!connecting && !retryTimer) connect();
     },
     async updateMe(m) {
-      meta = toMeta({ nick: m.nick ?? meta.n, av: m.av ?? meta.a, zona: m.zona ?? meta.z });
+      if (!meta) return;
+      meta = toMeta({ nick: m.nick ?? meta.n, av: m.av ?? meta.a, zona: m.zona ?? meta.z, stone: m.stone ?? meta.s });
       if (ch && mode.startsWith('online')) try { await ch.track(meta); } catch (e) {}
     },
     sendPos,

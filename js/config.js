@@ -18,7 +18,7 @@ export const NET = {
 };
 
 // Limiti dell'intero mondo (per validare le posizioni che arrivano dalla rete).
-export const WORLD = { x0: -40, x1: 960, z0: -50, z1: 40 };
+export const WORLD = { x0: -40, x1: 960, z0: -50, z1: 58 };
 
 // I personaggi: i quattro Guardiani. Ogni visitatore ne sceglie uno (anche più visitatori lo stesso).
 // col = colore della pietra, come nel libro: blu, bianca, marrone, verde.
