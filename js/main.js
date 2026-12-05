@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612041922';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612041922';
-import { h } from './util.js?v=202612041922';
-import { audio } from './audio.js?v=202612041922';
-import { Avatar, previewRenderer } from './avatars.js?v=202612041922';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612041922';
-import { createDiario } from './diario.js?v=202612041922';
-import { createPowers } from './powers.js?v=202612041922';
-import { createAttivita } from './attivita.js?v=202612041922';
-import { createLuoghi } from './luoghi.js?v=202612041922';
-import { RUNE_CACCIA } from './rune.js?v=202612041922';
-import { testo } from './testi.js?v=202612041922';
-import { createCollider, createPlayer, interactionApproach } from './player.js?v=202612041922';
-import { createNet } from './net.js?v=202612041922';
-import { createUI } from './ui.js?v=202612041922';
+import { createFX } from './fx.js?v=202612042307';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612042307';
+import { h } from './util.js?v=202612042307';
+import { audio } from './audio.js?v=202612042307';
+import { Avatar, previewRenderer } from './avatars.js?v=202612042307';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612042307';
+import { createDiario } from './diario.js?v=202612042307';
+import { createPowers } from './powers.js?v=202612042307';
+import { createAttivita } from './attivita.js?v=202612042307';
+import { createLuoghi } from './luoghi.js?v=202612042307';
+import { RUNE_CACCIA } from './rune.js?v=202612042307';
+import { testo } from './testi.js?v=202612042307';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612042307';
+import { createNet } from './net.js?v=202612042307';
+import { createUI } from './ui.js?v=202612042307';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -191,7 +191,7 @@ ui.emoteBar(say);
 // ---------- Interazione con gli oggetti ----------
 const promptBtn = $('prompt');
 let current = null;
-const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+const tmp = new THREE.Vector3();
 function use(o) {
   if (!o || (o.enabled && !o.enabled())) return;
   audio.unlock();
@@ -204,7 +204,7 @@ promptBtn.onclick = () => use(current);
 
 function pickTarget() {
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), px = player.pos.x, pz = player.pos.z;
-  let best = null, bestS = -1;
+  let best = null, bestS = -Infinity;
   for (const o of world.objects) {
     const dx = o.pos.x - px, dz = o.pos.z - pz, dist = Math.hypot(dx, dz);
     const r = o.hidden ? o.radius * 0.8 : o.radius;
@@ -213,7 +213,7 @@ function pickTarget() {
     if (!o._near) continue;
     const dot = dist > 0.01 ? (dx * fx + dz * fz) / dist : 1;
     const s = dot - dist * 0.12 + (o.hidden ? -0.1 : 0);
-    if (dot > 0.15 && s > bestS) { best = o; bestS = s; }
+    if ((dot > 0.15 || (isTouch && !o.hidden && dist <= r * 0.8)) && s > bestS) { best = o; bestS = s; }
   }
   return best;
 }
@@ -223,27 +223,49 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE
 function onTap(x, y) {
   if (!entered || ui.panelOpen || riding) return;
   audio.unlock();
-  let best = null, bestD = isTouch ? 60 : 45;
-  const test = (p, item) => { tmp.copy(p).project(camera); if (tmp.z < -1 || tmp.z > 1) return; const sx = (tmp.x + 1) / 2 * innerWidth, sy = (1 - tmp.y) / 2 * innerHeight; const d = Math.hypot(sx - x, sy - y); if (d < bestD) { bestD = d; best = item; } };
-  for (const o of world.objects) { if ((o.hidden && !o._near && !(o.revealUntil > performance.now() / 1000)) || (o.enabled && !o.enabled())) continue; if (Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z) > 18) continue; test(tmp2.set(o.pos.x, o.markerY ?? o.pos.y + 0.4, o.pos.z), { o }); }
-  for (const [id, o] of others) if (o.av.g.visible) test(tmp2.set(o.av.g.position.x, 1.2, o.av.g.position.z), { id });
-  if (best?.o) {
-    const o = best.o, d = Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z);
+  let best = null, bestD = isTouch ? 32 : 29;
+  const rect = canvas.getBoundingClientRect();
+  const project = (px, py, pz) => {
+    tmp.set(px, py, pz).project(camera);
+    if (tmp.z < -1 || tmp.z > 1) return null;
+    return { x: rect.left + (tmp.x + 1) * rect.width / 2, y: rect.top + (1 - tmp.y) * rect.height / 2 };
+  };
+  const pos = player.pos;
+  for (const o of world.objects) {
+    if ((o.hidden && !o._near && !(o.revealUntil > performance.now() / 1000)) || (o.enabled && !o.enabled())) continue;
+    const d = Math.hypot(o.pos.x - pos.x, o.pos.z - pos.z);
+    if (d > 18 || regionOf(o.pos.x) !== regionOf(pos.x)) continue;
+    const top = project(o.pos.x, o.markerY ?? o.pos.y + 0.4, o.pos.z);
+    if (!top) continue;
+    const body = project(o.pos.x, o.pos.y - 0.20, o.pos.z) || top;
+    const score = distanceToTap(x, y, top, body) + Math.min(10, d * 0.6) + (o.hidden && o !== current ? 6 : 0);
+    if (score >= bestD) continue;
     const radius = o.hidden ? o.radius * 0.8 : o.radius;
+    const spot = d <= radius ? null : interactionApproach(collider, pos, o.pos, radius);
+    if (d > radius && !spot) continue;
+    bestD = score; best = { o, radius, spot };
+  }
+  for (const [id, o] of others) {
+    if (!o.av.g.visible) continue;
+    const p = o.av.g.position, d = Math.hypot(p.x - pos.x, p.z - pos.z);
+    if (d > 18) continue;
+    const top = project(p.x, p.y + 1.5, p.z), body = project(p.x, p.y + 0.25, p.z);
+    if (!top || !body) continue;
+    const score = distanceToTap(x, y, top, body) + Math.min(10, d * 0.6);
+    if (score < bestD) { bestD = score; best = { id }; }
+  }
+  if (best?.o) {
+    const { o, radius, spot } = best;
     const apri = () => {
       if (Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z) > radius + 0.04) return;
       player.lookAt(o.pos.x, o.pos.z); use(o);
     };
-    if (d <= radius) apri();
-    else {
-      const spot = interactionApproach(collider, player.pos, o.pos, radius);
-      if (spot) routeTo(spot.x, spot.z, apri);
-      else ui.toast('Avvicinati da un altro lato per raggiungerlo.');
-    }
+    if (spot) { routeTo(spot.x, spot.z, apri); showTapMark(spot); }
+    else { player.stop(); apri(); }
     return;
   }
   if (best?.id) { const o = others.get(best.id); if (o) routeTo(o.av.g.position.x + 0.9, o.av.g.position.z + 0.9, () => { player.lookAt(o.av.g.position.x, o.av.g.position.z); say('wave', best.id); }); return; }
-  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  ndc.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1); ray.setFromCamera(ndc, camera);
   ground.constant = -(attivita.groundAt(player.pos.x, player.pos.z) ?? 0);
   if (ray.ray.intersectPlane(ground, tmp)) {
     if (Math.hypot(tmp.x - player.pos.x, tmp.z - player.pos.z) > 40) return;
@@ -276,24 +298,25 @@ function updateCamera(dt, zona) {
   const p = player.pos, yaw = player.yaw;
   const floor = riding ? riding.b.g.position.y + 0.30 : player.y;
   camFloor = Math.abs(floor - camFloor) > 2.5 ? floor : camFloor + (floor - camFloor) * (1 - Math.exp(-dt * 14));
-  if (viewMode === 'prima' || !entered) {
+  const firstPerson = () => {
     camera.position.set(p.x, camFloor + (riding ? 1.12 : 1.45) + (reduceMotion ? 0 : player.bob), p.z);
     camera.rotation.set(player.pitch, yaw, 0);
     me.g.visible = false;
-    return;
-  }
-  me.g.visible = true;
-  const portrait = camera.aspect < 0.85, tight = zona === 'grotta' || zona === 'ponte';
+  };
+  if (viewMode === 'prima' || !entered) { firstPerson(); return; }
+  const portrait = camera.aspect < 0.85;
+  const inTunnel = !riding && zona === 'grotta' && p.z < 16;
+  const inCrevice = !riding && (zona === 'grotta' || zona === 'lago') && p.z > 0.6 && p.z < 4.7;
+  if (inCrevice) { camDist = 0; firstPerson(); return; }
   const pitch = THREE.MathUtils.clamp((portrait ? 0.38 : 0.28) - player.pitch * 0.7, -0.15, 1.05);
-  const dist = (portrait ? 4.6 : 3.8) * (tight ? 0.9 : 1);
+  const dist = inTunnel ? 2 : portrait ? 4.35 : 3.8;
   camTarget.set(p.x, camFloor + (riding ? 0.9 : 1.25), p.z);
   camWant.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-  // nelle Caverne la camera non passa attraverso le pareti di roccia
-  let f = 1;
-  if (zona === 'grotta' && !riding) for (; f > 0.25; f -= 0.05) { const x = camTarget.x + (camWant.x - camTarget.x) * f, z = camTarget.z + (camWant.z - camTarget.z) * f; if (collider.open(x, z, -0.4)) break; }
-  camDist += (f - camDist) * Math.min(1, dt * 10);
+  const f = inTunnel ? cameraClearance(camTarget, camWant, (x, y, z) => y < 2.22 && collider.open(x, z, 0.12)) : 1;
+  camDist = Math.min(f, camDist + (f - camDist) * Math.min(1, dt * 10));
+  if (camDist * dist < 0.66) { firstPerson(); return; }
+  me.g.visible = true;
   camera.position.lerpVectors(camTarget, camWant, camDist);
-  if (camDist < 0.9) camera.position.y += (1 - camDist) * 0.65;
   camera.lookAt(camTarget.x - Math.sin(yaw) * 1.4, camTarget.y + (portrait ? 0.45 : 0.3), camTarget.z - Math.cos(yaw) * 1.4);
 }
 

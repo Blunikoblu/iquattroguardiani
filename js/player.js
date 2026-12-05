@@ -21,6 +21,24 @@ export function createCollider(R = 0.3) {
   return { areas, solids, blocked, open, R };
 }
 
+// Accorcia la visuale al primo ostacolo, anche se oltre torna spazio libero.
+export function cameraClearance(from, to, clear) {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+  const samples = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.095));
+  for (let i = 1; i <= samples; i++) {
+    const t = i / samples;
+    if (!clear(from.x + dx * t, from.y + dy * t, from.z + dz * t)) return (i - 1) / samples;
+  }
+  return 1;
+}
+
+// La sagoma proiettata comprende l'oggetto e il suo indicatore.
+export function distanceToTap(x, y, top, bottom) {
+  const dx = bottom.x - top.x, dy = bottom.y - top.y;
+  const t = Math.max(0, Math.min(1, ((x - top.x) * dx + (y - top.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - top.x - dx * t, y - top.y - dy * t);
+}
+
 // Cerca un punto raggiungibile attorno all'oggetto, senza attraversare una parete.
 export function interactionApproach(collider, from, to, radius) {
   const approach = Math.atan2(from.z - to.z, from.x - to.x);
