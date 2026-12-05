@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612051856';
-import { h, wrapText } from './util.js?v=202612051856';
-import { Avatar } from './avatars.js?v=202612051856';
-import { drawRune } from './secrets.js?v=202612051856';
+import { AVATARS } from './config.js?v=202612051916';
+import { h, wrapText } from './util.js?v=202612051916';
+import { Avatar } from './avatars.js?v=202612051916';
+import { drawRune } from './secrets.js?v=202612051916';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -185,19 +185,112 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 9; i++) { const zz = 21 + i * 4, yy = i * 2.2; box(110 - i * 7, yy + 2.2, 4.2, i % 2 ? hillMat : lam(0x8a8358), 0, (yy + 2.2) / 2 - 1, zz, gM); }
   // case bianche con le persiane verdi
   const houses = [];
-  const white = lam(0xf4f0e6), roof = lam(0xc9774a), shutter = lam(0x3f7a52), shutterOpen = lam(0x2f5a3c), win = lam(0x3a4658);
+  const plaster = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#ede7db'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 690; i++) {
+      const x = (i * 43 + i * i * 7) % w, y = (i * 29 + i * i * 3) % h;
+      g.fillStyle = i % 2 ? '#fefcf3aa' : '#896b5640';
+      g.fillRect(x, y, 1 + i % 4, 1 + i % 3);
+    }
+  });
+  const tile = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#85432e'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) {
+      const i = (x * 3 + y * 11 + x * y / 32) % 7;
+      g.fillStyle = ['#b86845','#c17754','#af6143','#ba6c51','#d18860','#a9583c','#be7752'][i];
+      g.fillRect(x + 1, y + 1, 14, 14);
+      g.fillStyle = '#ffcb9c60'; g.fillRect(x + 3, y + 1, 3, 13);
+    }
+  });
+  const white = new THREE.MeshStandardMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.018, roughness: 0.93 });
+  const roof = new THREE.MeshStandardMaterial({ map: tile, bumpMap: tile, bumpScale: 0.043, roughness: 0.84 });
+  const shutter = lam(0x3f7a52), shutterOpen = lam(0x2f5a3c), win = lam(0x3a4658);
   for (let i = 0; i < 8; i++) {
     const zz = 22 + i * 4, yy = i * 2.2 + 1.2, span = 50 - i * 3.2;
     for (let x = -span; x < span; x += srnd(5, 8)) {
       if (i === 0 && Math.abs(x) < 13) continue;
       const w = srnd(3.4, 5), hh = srnd(3.2, 5.2), d = 3.4;
       box(w, hh, d, white, x, yy + hh / 2, zz, gM); houses.push({ x, w, hh, yy, zz, d });
-      if (srnd(0, 1) < 0.5) box(w + 0.2, 0.25, d + 0.2, roof, x, yy + hh + 0.12, zz, gM);
+      const pitched = srnd(0, 1) < 0.63;
+      if (pitched) {
+        const rise = 0.69, half = d * 0.5 + 0.13;
+        const span = Math.hypot(half, rise);
+        for (const side of [-1, 1]) {
+          box(w + 0.35, 0.115, span, roof, x, yy + hh + rise / 2, zz + side * half / 2, gM)
+            .rotation.x = side * Math.atan2(rise, half);
+        }
+        const gable = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
+          0, 0, -d / 2, 0, rise, 0, 0, 0, d / 2
+        ], 3));
+        gable.computeVertexNormals();
+        const masonry = lam(0xe4ddcd, { side: THREE.DoubleSide });
+        for (const side of [-1, 1]) mesh(gable, masonry, x + side * w / 2, yy + hh, zz, gM);
+      } else {
+        box(w + 0.2, 0.18, d + 0.2, roof, x, yy + hh + 0.09, zz, gM);
+      }
       for (let fx = x - w / 2 + 0.9; fx < x + w / 2 - 0.6; fx += 1.5) { const fy = yy + hh * 0.62; box(0.55, 0.8, 0.05, win, fx, fy, zz - d / 2 - 0.02, gM); box(0.28, 0.82, 0.06, shutter, fx - 0.42, fy, zz - d / 2 - 0.03, gM); box(0.28, 0.82, 0.06, shutterOpen, fx + 0.42, fy, zz - d / 2 - 0.03, gM); }
     }
   }
   // l'ultima casa in cima alla collina, con le persiane verdi accostate
   box(5, 4.6, 3.6, white, 6, 8 * 2.2 + 1.2 + 2.3, 22 + 8 * 4, gM); box(0.9, 1.1, 0.06, shutter, 6, 8 * 2.2 + 1.2 + 3, 22 + 8 * 4 - 1.83, gM);
+
+  // Anatomia condivisa dai tursiopi della traversata e da quelli al largo.
+  const dolphinSections = [
+    [-0.99,-0.05,0.008,0.008],[-0.94,-0.048,0.047,0.029],[-0.82,-0.038,0.077,0.046],
+    [-0.73,0.004,0.116,0.102],[-0.62,0.035,0.163,0.149],[-0.45,0.014,0.207,0.189],
+    [-0.2,0,0.221,0.206],[0.06,0.007,0.202,0.185],[0.29,0.011,0.152,0.14],
+    [0.49,0.01,0.099,0.094],[0.68,0.016,0.055,0.052],[0.82,0.03,0.035,0.025]
+  ];
+  const dolphinBody = new THREE.BufferGeometry();
+  {
+    const positions = [], colors = [], indices = [], sides = 20;
+    const back = new THREE.Color(0x415869), flank = new THREE.Color(0x869ba7), belly = new THREE.Color(0xdce3df);
+    const color = new THREE.Color();
+    dolphinSections.forEach(([z, center, width, height], row) => {
+      for (let i = 0; i < sides; i++) {
+        const a = i / sides * Math.PI * 2, y = Math.cos(a);
+        positions.push(Math.sin(a) * width, center + y * height, z);
+        color.copy(flank).lerp(y > 0 ? back : belly, Math.abs(y) ** 1.25);
+        colors.push(color.r, color.g, color.b);
+        if (row > 0) {
+          const u = (row - 1) * sides + i, v = (row - 1) * sides + (i + 1) % sides;
+          indices.push(u, u + sides, v, v, u + sides, v + sides);
+        }
+      }
+    });
+    dolphinBody.setIndex(indices);
+    dolphinBody.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    dolphinBody.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    dolphinBody.computeVertexNormals();
+  }
+  function finShape(start, curves) {
+    const shape = new THREE.Shape();
+    shape.moveTo(...start);
+    for (const curve of curves) shape.bezierCurveTo(...curve);
+    shape.closePath();
+    return new THREE.ExtrudeGeometry(shape, { depth: 0.016, steps: 1, bevelSize: 0.013, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 8 });
+  }
+  const dorsal = finShape([-0.25, 0], [[-0.16,0.12,-0.05,0.31,0.16,0.33],[0.11,0.25,0.06,0.12,0.23,0]]);
+  const fluke = finShape([0, 0], [[0.08,-0.08,0.23,-0.13,0.36,-0.06],[0.33,0.05,0.14,0.13,0,0.08],[-0.14,0.13,-0.33,0.05,-0.36,-0.06],[-0.23,-0.13,-0.08,-0.08,0,0]]);
+  const flipper = finShape([0, 0], [[0.08,-0.01,0.27,0.13,0.32,0.22],[0.18,0.24,0.03,0.13,0,0]]);
+  const dolphinSkin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.39 });
+  const finSkin = new THREE.MeshStandardMaterial({ color: 0x536d7c, roughness: 0.47 });
+  const eyeGeo = new THREE.SphereGeometry(0.018, 10, 8);
+  function dolphin(parent) {
+    const d = new THREE.Group(); parent.add(d);
+    mesh(dolphinBody, dolphinSkin, 0, 0, 0, d);
+    mesh(dorsal, finSkin, 0, 0.15, 0, d).rotation.y = -Math.PI / 2;
+    const tail = mesh(fluke, finSkin, 0, 0.03, 0.77, d);
+    tail.rotation.x = Math.PI / 2;
+    d.userData.flukes = tail;
+    for (const side of [-1, 1]) {
+      const fin = mesh(flipper, finSkin, side * 0.14, -0.10, -0.31, d);
+      fin.rotation.set(Math.PI / 2, 0, side > 0 ? -0.38 : Math.PI + 0.38);
+      mesh(eyeGeo, lam(0x1b2428), side * 0.146, 0.042, -0.65, d);
+    }
+    d.visible = false;
+    return d;
+  }
 
   // ---- Marechiaro più viva: buganvillee, gerani, pini marittimi, campanile, faraglioni, gatti del porto, vele, delfini ----
   {
@@ -252,9 +345,23 @@ export function buildWorld(scene, data, hooks) {
     // gatti del porto che dormono al sole
     const cats = [];
     const cat = (x, y, z, ry, col, col2, parent = gM) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g); const m = lam(col), m2 = lam(col2);
-      const b = ball(m, 0, 0.12, 0, 0.2, g); b.scale.set(0.24, 0.13, 0.17); const hd = ball(m, 0.17, 0.11, 0.08, 0.1, g);
-      for (const s of [-1, 1]) { const e = mesh(new THREE.ConeGeometry(0.035, 0.07, 4), m2, 0.19 + s * 0.04, 0.2, 0.08, g); e.rotation.z = -s * 0.3; }
-      const tl = mesh(new THREE.TorusGeometry(0.17, 0.03, 5, 12, Math.PI * 1.2), m2, 0, 0.05, 0, g); tl.rotation.x = Math.PI / 2;
+      const fur = new THREE.SphereGeometry(1, 16, 10);
+      const b = mesh(fur, m, -0.035, 0.137, 0, g);
+      b.scale.set(0.255, 0.133, 0.145);
+      mesh(fur, m, 0.15, 0.165, 0, g).scale.set(0.12, 0.14, 0.11);
+      mesh(fur, m, 0.27, 0.228, 0, g).scale.set(0.112, 0.10, 0.096);
+      mesh(fur, m2, 0.347, 0.196, 0, g).scale.set(0.059, 0.037, 0.061);
+      for (const side of [-1, 1]) {
+        const e = mesh(new THREE.ConeGeometry(0.042, 0.096, 5), m2, 0.249, 0.315, side * 0.062, g);
+        e.rotation.x = side * 0.26;
+        mesh(fur, lam(0x302b22), 0.314, 0.244, side * 0.073, g).scale.set(0.015, 0.014, 0.009);
+        mesh(fur, m, 0.229, 0.060, side * 0.066, g).scale.set(0.145, 0.04, 0.04);
+      }
+      const tailLine = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.2,0.13,0), new THREE.Vector3(-0.33,0.061,0.09),
+        new THREE.Vector3(-0.34,0.048,0.24), new THREE.Vector3(-0.25,0.067,0.31)
+      ]);
+      mesh(new THREE.TubeGeometry(tailLine, 13, 0.028, 6, false), m2, 0, 0, 0, g);
       cats.push({ b, s: srnd(0, 6) }); return g; };
     cat(-4.1, 0, 13.15, 0.4, 0xd8893a, 0xb86a2a); cat(13.2, 0.0, 18.8, 2.2, 0x2a2a2e, 0x1a1a1e); cat(-12.4, 0.0, 15.3, -1, 0xeeeae2, 0x9a9590);
     solidR(-4.1, 13.15, 0.3); solidR(-12.4, 15.3, 0.3);
@@ -267,10 +374,7 @@ export function buildWorld(scene, data, hooks) {
     animated.push(t => { if (!gM.visible) return; for (const g of sails) { const u = g.userData, x = -90 + ((t * u.v + u.o) % 200); g.position.set(x, -0.1, u.z); g.rotation.set(0, Math.PI / 2, Math.sin(t * 0.8 + u.o) * 0.04); } });
     // un branco di tursiopi che salta al largo, ogni tanto
     const pod = [];
-    for (let i = 0; i < 3; i++) { const d = new THREE.Group(); gM.add(d); const dm = lam(0x8fa4b8);
-      ball(dm, 0, 0, 0, 1, d).scale.set(0.24, 0.22, 0.75); const sn = ball(dm, 0, -0.02, -0.75, 1, d); sn.scale.set(0.07, 0.06, 0.16);
-      const f = mesh(new THREE.ConeGeometry(0.07, 0.24, 4), lam(0x7a8ea4), 0, 0.22, 0.05, d); f.rotation.x = -0.5; f.scale.z = 0.35;
-      const tl = box(0.5, 0.03, 0.14, 0x7a8ea4, 0, 0, 0.8, d); d.visible = false; pod.push(d); }
+    for (let i = 0; i < 3; i++) pod.push(dolphin(gM));
     animated.push(t => { if (!gM.visible) return; const P = 13, cyc = Math.floor(t / P), u = t / P - cyc, bx = 22 + (cyc % 4) * 9, bz = -26 - (cyc % 3) * 7;
       pod.forEach((d, i) => { const k = (u - i * 0.07) * 5; if (k < 0 || k > 1) { d.visible = false; return; } d.visible = true;
         d.position.set(bx + i * 1.6 + k * 6, -0.4 + Math.sin(k * Math.PI) * 1.6, bz + i * 0.9); d.rotation.order = 'YXZ'; d.rotation.set(Math.cos(k * Math.PI) * 0.9, -Math.PI / 2, 0); }); });
@@ -356,7 +460,7 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 4; i++) box(2.5, 1.2, 6, 0xd8d0c0, rnd(-60, 80), 0.2, rnd(-130, -90), gM);
   // delfini (si vedono durante la traversata)
   const dolphins = [];
-  for (let i = 0; i < 4; i++) { const d = new THREE.Group(); mesh(new THREE.IcosahedronGeometry(0.3, 1), lam(0x8fa4b8), 0, 0, 0, d).scale.set(0.75, 0.7, 2.4); mesh(new THREE.ConeGeometry(0.07, 0.34, 6), lam(0x8fa4b8), 0, -0.02, -0.82, d).rotation.x = -Math.PI / 2; const f = mesh(new THREE.ConeGeometry(0.06, 0.2, 4), lam(0x7a8ea4), 0, 0.25, 0.05, d); f.rotation.x = -0.4; f.scale.z = 0.4; mesh(new THREE.BoxGeometry(0.5, 0.03, 0.12), lam(0x7a8ea4), 0, 0, 0.72, d); d.scale.setScalar(0.8); d.visible = false; gM.add(d); dolphins.push(d); }
+  for (let i = 0; i < 4; i++) dolphins.push(dolphin(gM));
 
   // Tonino, che rammenda le reti seduto su una cassa
   box(0.7, 0.45, 0.6, 0x7a5a3a, -2.9, 0.22, 13.4, gM); solid(-2.9, 13.4, 1.6, 1.4);
@@ -537,6 +641,9 @@ export function buildWorld(scene, data, hooks) {
       g.stroke();
     }
   });
+  rockMaterial.map = wetRock;
+  rockMaterial.bumpMap = wetRock;
+  rockMaterial.bumpScale = 0.11;
   const tunnelWall = new THREE.MeshStandardMaterial({
     map: wetRock, bumpMap: wetRock, bumpScale: 0.14, roughness: 0.56, emissive: 0x151f2c
   }), salt = lam(0xcfd8e0);
@@ -1126,9 +1233,52 @@ export function buildWorld(scene, data, hooks) {
     const im = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.08, 0), glow(0xfff2c0), fl.length), m = new THREE.Matrix4(); fl.forEach(([x, z], i) => im.setMatrixAt(i, m.makeTranslation(x, 0.12, z))); gL.add(im); }
   // l'albero che cambia il colore delle foglie al ritmo di un respiro
   const treeX = GXL - 6, treeZ = GZ + 5;
-  mesh(new THREE.CylinderGeometry(0.3, 0.5, 3, 7), lam(0xb8b0c8), treeX, 1.5, treeZ, gL); solidR(treeX, treeZ, 0.6);
-  const leafMat = new THREE.MeshLambertMaterial({ color: 0x9fe0b8, flatShading: true, emissive: 0x204030 });
-  for (const [dx, dy, dz, r] of [[0, 3.6, 0, 1.6], [0.9, 3.1, 0.4, 1.1], [-0.9, 3.2, -0.3, 1.2], [0, 4.4, 0.2, 1.0]]) mesh(new THREE.IcosahedronGeometry(r, 0), leafMat, treeX + dx, dy, treeZ + dz, gL);
+  solidR(treeX, treeZ, 0.6);
+  const barkL = new THREE.MeshStandardMaterial({ color: 0x72604c, map: wetRock, bumpMap: wetRock, roughness: 0.9, bumpScale: 0.07 });
+  function branch(from, to, start, end) {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), axis = b.clone().sub(a);
+    const middle = a.addScaledVector(axis, 0.5);
+    const wood = mesh(new THREE.CylinderGeometry(end, start, axis.length(), 9), barkL, treeX + middle.x, middle.y, treeZ + middle.z, gL);
+    wood.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+  }
+  branch([0,-0.05,0],[-0.13,1.35,0.07],0.48,0.28);
+  branch([-0.13,1.35,0.07],[0.12,2.77,-0.12],0.29,0.16);
+  branch([0.12,2.77,-0.12],[0.08,4.52,-0.31],0.16,0.025);
+  const crownsL = [[0.08,4.52,-0.31,1.02]];
+  for (let i = 0; i < 7; i++) {
+    const t = i * 2.4, radius = 1.22 + i % 3 * 0.24;
+    const x = Math.cos(t) * radius, z = Math.sin(t) * radius, y = 3.25 + i % 4 * 0.26;
+    const joint = [x * 0.59, y - 0.61, z * 0.57];
+    branch([-0.07,1.65 + i % 3 * 0.33,0],joint,0.125,0.07);
+    branch(joint,[x,y,z],0.072,0.022);
+    crownsL.push([x,y,z,0.82 + i % 3 * 0.16]);
+  }
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x9fe0b8, roughness: 0.75, emissive: 0x204030, side: THREE.DoubleSide });
+  const leafGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
+    0,-0.85,0, -0.39,-0.05,0, 0,0.05,0.14, 0.39,-0.05,0, 0,0.97,0
+  ], 3)).setIndex([0,2,1,0,3,2,1,2,4,2,3,4]);
+  leafGeo.computeVertexNormals();
+  const leaves = new THREE.InstancedMesh(leafGeo, leafMat, crownsL.length * 82);
+  leaves.name = 'Foglie del respiro';
+  leaves.userData.noShadow = true;
+  const leaf = new THREE.Object3D();
+  const leafColor = new THREE.Color();
+  crownsL.forEach(([x,y,z,r], group) => {
+    for (let i = 0; i < 82; i++) {
+      const a = i * 2.39996, h = (i / 81) * 2 - 1;
+      const rad = r * (0.45 + ((i * 13 + group) % 23) / 42);
+      const ring = Math.sqrt(1 - h * h) * rad;
+      leaf.position.set(treeX + x + Math.cos(a) * ring, y + h * rad * 0.62, treeZ + z + Math.sin(a) * ring);
+      leaf.rotation.set(Math.sin(a) * 1.5, a + group, Math.cos(a) * 1.1);
+      const size = 0.135 + i % 9 * 0.018;
+      leaf.scale.set(size, size, size);
+      leaf.updateMatrix();
+      const index = group * 82 + i;
+      leaves.setMatrixAt(index, leaf.matrix);
+      leaves.setColorAt(index, leafColor.setScalar(0.61 + i % 11 * 0.035));
+    }
+  });
+  gL.add(leaves);
   animated.push(t => { if (!gL.visible) return; const b = (Math.sin(t * 0.9) + 1) / 2; leafMat.color.setHSL(0.35 + b * 0.45, 0.55, 0.62); leafMat.emissive.setHSL(0.35 + b * 0.45, 0.5, 0.14); });
   add({ id: 's-albero', name: "L'albero", pos: [treeX, 1.2, treeZ], radius: 2.2, secret: 'albero', markerY: 5.4, desc: "Cambia colore al ritmo di un respiro.",
     open: () => [h('h2', {}, 'I Giardini Sospesi'), h('p', {}, 'Terrazze di cristallo che fluttuano a diverse altezze, collegate da ponti di luce. Questo albero cambia il colore delle foglie al ritmo di un respiro.'), h('p', {}, 'Giulia è rimasta ferma a guardarlo a lungo, e lo ha descritto sul taccuino nuovo che le ha regalato la Regina.')] });

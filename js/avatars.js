@@ -74,22 +74,52 @@ function hairCap(r, material, scale, radius, back = 1.98) {
 const blob = (parent, mat, list) => list.forEach(([x, y, z, r, sx = 1, sy = 1, sz = 1]) => { const m = part(sph(r, 12, 10), mat, x, y, z, parent); m.scale.set(sx, sy, sz); });
 function face(r, o, s) {
   const H = r.head, skin = std(o.skin ?? SKIN), white = std(0xfff7ee, { roughness: 0.3 }), iris = std(o.iris ?? 0x5a3a22, { roughness: 0.25 }), dark = flat(0x1a120c), brow = std(o.brow ?? o.hair);
-  // testa tonda, un po' più larga che alta, con orecchie
-  const hd = part(sph(0.2 * s, 24, 18), skin, 0, 0, 0, H); hd.scale.set(1.04, 1, 0.98);
-  part(sph(0.045 * s, 10, 8), skin, -0.2 * s, -0.01 * s, 0.01, H); part(sph(0.045 * s, 10, 8), skin, 0.2 * s, -0.01 * s, 0.01, H);
+  // Profilo con tempie, mandibola e mento distinti.
+  const skull = G('skull-profile', () => {
+    const geo = new THREE.SphereGeometry(0.2, 32, 24);
+    const v = geo.attributes.position;
+    for (let i = 0; i < v.count; i++) {
+      const x = v.getX(i), y = v.getY(i), z = v.getZ(i);
+      const jaw = THREE.MathUtils.smoothstep(-y, 0.025, 0.18);
+      const front = Math.max(0, -z / 0.2);
+      const cheek = Math.exp(-Math.pow((y + 0.057) / 0.047, 2)) * Math.min(1, Math.abs(x) / 0.12);
+      v.setXYZ(i, x * (0.97 - jaw * 0.23 + cheek * 0.044), y * 1.035,
+        z * 0.95 - front * jaw * 0.023);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  });
+  part(skull, skin, 0, 0, 0, H).scale.setScalar(s);
+  for (const side of [-1, 1]) {
+    const ear = part(sph(0.032 * s, 12, 8), skin, side * 0.183 * s, -0.024 * s, 0.018 * s, H);
+    ear.scale.set(0.61, 1.18, 0.78);
+    const hollow = part(sph(0.019 * s, 10, 8), std(shade(o.skin ?? SKIN, 0.76)),
+      side * 0.19 * s, -0.026 * s, -0.003 * s, H);
+    hollow.scale.set(0.55, 1.1, 0.44);
+  }
   r.eyes = [];
   for (const sx of [-1, 1]) {
-    const eg = new THREE.Group(); eg.position.set(sx * 0.072 * s, 0.012 * s, -0.178 * s); H.add(eg);
-    const w = part(sph(0.042 * s, 14, 10), white, 0, 0, 0, eg); w.scale.set(0.85, 1.05, 0.5);
-    part(sph(0.027 * s, 12, 10), iris, 0, -0.003 * s, -0.016 * s, eg).scale.set(1, 1.08, 0.5);
-    part(sph(0.013 * s, 8, 6), dark, 0, -0.003 * s, -0.026 * s, eg).scale.set(1, 1, 0.4);
-    part(sph(0.008 * s, 6, 4), flat(0xffffff), sx * 0.01 * s - 0.006 * s, 0.014 * s, -0.031 * s, eg);
+    const eg = new THREE.Group(); eg.position.set(sx * 0.072 * s, 0.012 * s, -0.171 * s); H.add(eg);
+    const w = part(sph(0.032 * s, 14, 10), white, 0, 0, 0, eg); w.scale.set(1, 0.61, 0.46);
+    part(sph(0.016 * s, 12, 10), iris, 0, -0.003 * s, -0.016 * s, eg).scale.set(1, 1.08, 0.5);
+    part(sph(0.008 * s, 8, 6), dark, 0, -0.003 * s, -0.026 * s, eg).scale.set(1, 1, 0.4);
+    part(sph(0.0036 * s, 6, 4), flat(0xffffff), sx * 0.01 * s - 0.006 * s, 0.014 * s, -0.031 * s, eg);
     r.eyes.push(eg);
-    const b = part(cap(0.007 * s, 0.055 * s), brow, sx * 0.075 * s, 0.068 * s, -0.174 * s, H); b.rotation.z = Math.PI / 2 - sx * 0.12;
-    const ck = part(sph(0.03 * s, 8, 6), std(0xf09a8a, { transparent: true, opacity: 0.45 }), sx * 0.11 * s, -0.06 * s, -0.15 * s, H); ck.scale.set(1, 0.6, 0.4);
+    const b = part(cap(0.007 * s, 0.055 * s), brow, sx * 0.075 * s, 0.048 * s, -0.174 * s, H); b.rotation.z = Math.PI / 2 - sx * 0.12;
   }
-  part(sph(0.022 * s, 8, 6), std(shade(o.skin ?? SKIN, 0.94)), 0, -0.03 * s, -0.2 * s, H);
-  const m = part(G('smile', () => new THREE.TorusGeometry(0.035, 0.007, 4, 12, Math.PI)), std(0x9a3a32), 0, -0.085 * s, -0.182 * s, H); m.rotation.z = Math.PI; m.scale.setScalar(s);
+  const nose = part(sph(0.023 * s, 12, 10), skin, 0, -0.029 * s, -0.186 * s, H);
+  nose.scale.set(0.64, 1.34, 1.06);
+  nose.rotation.x = -0.2;
+  for (const side of [-1, 1]) {
+    const wing = part(sph(0.012 * s, 10, 6), skin, side * 0.014 * s, -0.047 * s, -0.197 * s, H);
+    wing.scale.set(1, 0.71, 0.84);
+  }
+  const lip = G('lip-curve', () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.027, -0.085, -0.177), new THREE.Vector3(0, -0.092, -0.185),
+    new THREE.Vector3(0.027, -0.085, -0.177)
+  ]), 10, 0.003, 5, false));
+  part(lip, std(shade(o.skin ?? SKIN, 0.55)), 0, 0, 0, H).scale.setScalar(s);
+
 }
 function hair(r, o, s) {
   const H = r.head, m = std(o.hair, { roughness: 0.65 });
@@ -126,6 +156,7 @@ function kid(c, r, o) {
   // testa
   r.headY = 0.62 * s;
   face(r, o, s); hair(r, o, s);
+  r.head.scale.setScalar(0.87);
   const shoulder = 0.17 * s * bw, sleeveRadius = (o.big ? 0.060 : 0.049) * s;
   r.arms = [-1, 1].map(side => arm(r.body, side * shoulder, 0.36 * s, 0.156 * s, 0.149 * s, sleeveRadius, sleeve, skin, o.short));
   r.stone = part(ico(0.05 * s, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }), 0, -0.178 * s, -0.046 * s, r.arms[1].lower);
