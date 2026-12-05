@@ -598,7 +598,7 @@ export function buildWorld(scene, data, hooks) {
       open:()=>[h('h2',{},'La mamma di Marco'),h('p',{},'«Marco, prima di tornare al molo, fermati un momento. Ho appena messo in tavola.»')]});
 
     const pot = lam(0xa76043);
-    for (const [px,pz] of [[2.3,53.79],[8.95,53.68],[9.65,56.92],[1.00,54.77]]) {
+    for (const [px,pz] of [[2.3,54.45],[8.95,53.68],[9.65,56.92],[1.00,54.77]]) {
       mesh(new THREE.CylinderGeometry(0.27,0.20,0.37,11),pot,px,y+0.185,pz,gM);
       solidR(px,pz,0.27);
       for (let i=0;i<8;i++) {
