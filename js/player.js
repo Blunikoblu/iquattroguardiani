@@ -119,8 +119,20 @@ export function createPlayer(canvas, collider, opts) {
   const tooHigh = (x, z) => { const g = groundAt(x, z); return g != null && g > y + 0.45; };
   function tryMove(sx, sz) {
     const x = pos.x, z = pos.z;
-    if (sx && !collider.blocked(x + sx, z) && !tooHigh(x + sx, z)) pos.x += sx;
-    if (sz && !collider.blocked(pos.x, z + sz) && !tooHigh(pos.x, z + sz)) pos.z += sz;
+    const steps = Math.max(1, Math.ceil(Math.hypot(sx, sz) / (collider.R * 0.5)));
+    const dx = sx / steps, dz = sz / steps;
+    const canMove = (x, z) => !collider.blocked(x, z) && !tooHigh(x, z);
+    for (let i = 0; i < steps; i++) {
+      if (canMove(pos.x + dx, pos.z + dz)) { pos.x += dx; pos.z += dz; continue; }
+      // When blocked diagonally, follow the wall in the dominant input direction.
+      if (Math.abs(dx) >= Math.abs(dz)) {
+        if (dx && canMove(pos.x + dx, pos.z)) pos.x += dx;
+        else if (dz && canMove(pos.x, pos.z + dz)) pos.z += dz;
+      } else {
+        if (dz && canMove(pos.x, pos.z + dz)) pos.z += dz;
+        else if (dx && canMove(pos.x + dx, pos.z)) pos.x += dx;
+      }
+    }
     return Math.hypot(pos.x - x, pos.z - z);
   }
 

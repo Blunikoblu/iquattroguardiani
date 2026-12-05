@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612051801';
-import { h, wrapText } from './util.js?v=202612051801';
-import { Avatar } from './avatars.js?v=202612051801';
-import { drawRune } from './secrets.js?v=202612051801';
+import { AVATARS } from './config.js?v=202612051856';
+import { h, wrapText } from './util.js?v=202612051856';
+import { Avatar } from './avatars.js?v=202612051856';
+import { drawRune } from './secrets.js?v=202612051856';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -300,7 +300,7 @@ export function buildWorld(scene, data, hooks) {
       for (const x of [9, w - 9]) { g.beginPath(); g.arc(x, y + 7, 1.4, 0, Math.PI * 2); g.fill(); }
     }
   });
-  mesh(new THREE.BoxGeometry(3.2, 0.25, 12.8), new THREE.MeshLambertMaterial({ map: planks }), 0, -0.12, 6.3, gM);
+  mesh(new THREE.BoxGeometry(3.2, 0.25, 12.8), new THREE.MeshStandardMaterial({ map: planks, bumpMap: planks, bumpScale: 0.065, roughness: 0.86 }), 0, -0.12, 6.3, gM);
   for (let z = 0.2; z < 12.5; z += 2.05) for (const x of [-1.5, 1.5]) mesh(new THREE.CylinderGeometry(0.13, 0.13, 2.2, 6), lam(0x5a4128), x, 0.0, z, gM);
   // il palo in fondo al molo: il traguardo delle gare di Sophia
   const palo = mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.6, 7), lam(0x6a4a2c), 1.35, 0.55, 0.35, gM); solidR(1.35, 0.35, 0.2);
@@ -370,16 +370,16 @@ export function buildWorld(scene, data, hooks) {
   function knot(i, j) {
     const across = (i / columns - 0.5) * (1.35 + j / rows * 0.58);
     const depth = j / rows;
-    return new THREE.Vector3(across, 0.035 + Math.pow(1 - depth, 1.65) * (0.63 - 0.34 * Math.abs(across)) + Math.sin(i * 0.9 + j) * 0.012, -0.46 - depth * 1.24);
+    return new THREE.Vector3(across, 0.045 + Math.pow(1 - depth, 1.42) * (0.73 - 0.34 * Math.abs(across)) + Math.sin(i * 0.9 + j) * 0.012, -0.46 - depth * 1.24);
   }
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
-    if (i < columns) cords.push([knot(i, j), knot(i + 1, j + 1 <= rows ? j + 1 : j), j === rows ? 0.026 : 0.012]);
-    if (j < rows) cords.push([knot(i, j), knot(i > 0 ? i - 1 : i, j + 1), i === 0 || i === columns ? 0.023 : 0.012]);
+    if (i < columns) cords.push([knot(i, j), knot(i + 1, j + 1 <= rows ? j + 1 : j), j === rows ? 0.032 : 0.017]);
+    if (j < rows) cords.push([knot(i, j), knot(i > 0 ? i - 1 : i, j + 1), i === 0 || i === columns ? 0.028 : 0.017]);
     if (j === 0 && i < columns) cords.push([knot(i, 0), knot(i + 1, 0), 0.030]);
   }
   const ropes = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lam(0xffffff), cords.length);
   const ropeDummy = new THREE.Object3D(), ropeDirection = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const ropeColors = [0x38594b, 0x4c6855, 0x64806a, 0xb8996c].map(c => new THREE.Color(c));
+  const ropeColors = [0x1b524e, 0x316f62, 0x4a8874, 0xe7bd7b].map(c => new THREE.Color(c));
   cords.forEach(([a, b, radius], i) => {
     ropeDirection.subVectors(b, a);
     ropeDummy.position.copy(a).lerp(b, 0.5);
@@ -520,7 +520,24 @@ export function buildWorld(scene, data, hooks) {
   }
   animated.push(t => { if (gG.visible) weeds.forEach((blade, i) => { blade.rotation.z = Math.sin(t * 0.8 + i * 0.6) * 0.25; }); });
   // l'interno: buio, soffitto a vista solo nel tunnel
-  const tunnelWall = lam(0x3a3634), salt = lam(0xcfd8e0);
+  const wetRock = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#363846'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 540; i++) {
+      const x = (i * 43 + i * i * 7) % w, y = (i * 23 + i * i * 3) % h;
+      g.fillStyle = i % 4 === 0 ? '#99b1bc35' : i % 3 === 0 ? '#090e1a78' : '#68718560';
+      g.fillRect(x, y, 4 + i % 28, 1 + i % 4);
+    }
+    for (let i = 0; i < 28; i++) {
+      const y = i * 9;
+      g.strokeStyle = i % 3 === 0 ? '#aacbd650' : '#131a284f';
+      g.beginPath(); g.moveTo(0, y);
+      for (let x = 16; x <= w; x += 16) g.lineTo(x, y + Math.sin(x / 14 + i) * 4);
+      g.stroke();
+    }
+  });
+  const tunnelWall = new THREE.MeshStandardMaterial({
+    map: wetRock, bumpMap: wetRock, bumpScale: 0.14, roughness: 0.56, emissive: 0x151f2c
+  }), salt = lam(0xcfd8e0);
   box(1, 3, 12.6, tunnelWall, GX - 1.8, 1.5, 10.1, gG); box(1, 3, 12.6, tunnelWall, GX + 1.8, 1.5, 10.1, gG); box(4.6, 1, 12.6, tunnelWall, GX, 2.9, 10.1, gG);
   box(4.6, 0.1, 13, lam(0x2c2a28), GX, 0.0, 10.1, gG);
   // croste di sale e chiazze di alghe sulle pareti
@@ -595,10 +612,18 @@ export function buildWorld(scene, data, hooks) {
     gradient.addColorStop(1, 'rgba(134,211,217,0)');
     g.fillStyle = gradient; g.fillRect(0, 0, w, hh);
   });
-  const lake = mesh(new THREE.CircleGeometry(11, 48), new THREE.MeshLambertMaterial({
-    map: lakeTex, emissive: 0x153b55, transparent: true, opacity: 0.72, depthWrite: false,
+  const lake = mesh(new THREE.CircleGeometry(11, 48), new THREE.MeshStandardMaterial({
+    map: lakeTex, bumpScale: 0.045, roughness: 0.34,
+    emissive: 0x153b55, transparent: true, opacity: 0.79, depthWrite: false,
   }), GX, 0.02, CZ, gG);
   lake.rotation.x = -Math.PI / 2;
+  const ripples = wetRock.clone();
+  ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
+  ripples.repeat.set(4, 3);
+  lake.material.bumpMap = ripples;
+  animated.push(t => {
+    if (gG.visible) ripples.offset.set((t * 0.035) % 1, (t * 0.024) % 1);
+  });
   const caveLight = new THREE.PointLight(0x9fd8ff, 14, 26, 1.3); caveLight.position.set(GX, 6, CZ); gG.add(caveLight);
   // l'isola, poco più grande di una barca, con le quattro pietre in cerchio
   mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.5, 9), lam(0x5a5450), GX, -0.2, CZ, gG);
@@ -613,14 +638,19 @@ export function buildWorld(scene, data, hooks) {
   AVATARS.forEach((a, i) => {
     const ang = -Math.PI / 2 + i * Math.PI / 2, x = GX + Math.cos(ang) * 1.15, z = CZ + Math.sin(ang) * 1.15;
     const col = new THREE.Color(a.col);
-    const st = mesh(new THREE.IcosahedronGeometry(0.26, 1), new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 3.6, transparent: true, opacity: 0.92, flatShading: true }), x, 0.6, z, gG); st.scale.y = 1.3;
+    const st = mesh(new THREE.IcosahedronGeometry(0.26, 0), new THREE.MeshPhysicalMaterial({ color: col, emissive: col, emissiveIntensity: 0.85, roughness: 0.29, clearcoat: 0.8, flatShading: true }), x, 0.6, z, gG); st.scale.y = 1.3;
     const sym = canvasTex(128, 128, (g) => { g.clearRect(0, 0, 128, 128); g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 7; g.lineCap = 'round'; stoneTex[a.id](g); });
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sym, transparent: true, depthWrite: false })); sp.scale.set(0.3, 0.3, 1); sp.position.set(x, 0.62, z); gG.add(sp);
     const hl = halo(a.col, 1.2, x, 0.6, z, gG, 0.55);
-    stones[a.id] = { st, hl, sp };
+    const reflection = mesh(new THREE.RingGeometry(0.26, 0.34, 24), glow(a.col, {
+      transparent: true, opacity: 0.38, depthWrite: false, k: 1.55,
+    }), x, 0.062, z, gG);
+    reflection.rotation.x = -Math.PI / 2;
+    reflection.userData.noShadow = true;
+    stones[a.id] = { st, hl, sp, reflection };
     solidR(x, z, 0.28);
   });
-  animated.push(t => { if (!gG.visible) return; Object.values(stones).forEach((o, i) => { o.st.position.y = o.sp.position.y = 0.6 + Math.sin(t * 1.5 + i) * 0.04; o.st.rotation.y = t * 0.4 + i; o.hl.material.opacity = 0.45 + Math.sin(t * 2 + i * 1.3) * 0.15; }); });
+  animated.push(t => { if (!gG.visible) return; Object.values(stones).forEach((o, i) => { o.st.position.y = o.sp.position.y = 0.6 + Math.sin(t * 1.5 + i) * 0.04; o.st.rotation.y = t * 0.4 + i; o.hl.material.opacity = 0.36 + Math.sin(t * 2 + i * 1.3) * 0.13; o.reflection.scale.setScalar(1 + Math.sin(t * 2 + i) * 0.2); }); });
   const STONE_TXT = {
     marco: ['La pietra blu ha la luce del mare a mezzogiorno.', 'Marco ha dodici anni e porta sempre la giacca blu di suo padre, troppo grande, con le maniche che gli coprono metà delle mani. Non ha bisogno di guardare la costa per tenere la rotta: le correnti le sente nei remi. Non ne ha mai parlato con nessuno.', 'Il suo dono: il Flusso.'],
     sophia: ['La pietra bianca è la più luminosa di tutte, eppure la si può guardare senza socchiudere gli occhi.', 'Sophia corre sempre, con la coda alta di capelli scuri che salta a ogni passo. Con Marco fa a gara da quando avevano sei anni: chi arriva prima al molo, alla fontana, in cima alla scogliera. Il punteggio lo tiene lei.', 'Il suo dono: la Luce.'],
@@ -637,19 +667,37 @@ export function buildWorld(scene, data, hooks) {
   // l'arco di luce sul lago: oltre l'arco, una spiaggia bianca sotto due soli
   const archG = new THREE.Group(); archG.position.set(GX, 0, CZ - 6); gG.add(archG);
   const archRing = mesh(new THREE.TorusGeometry(2.2, 0.12, 8, 40, Math.PI), glow(0xfff4d8), 0, 0, 0, archG);
-  const portalTex = canvasTex(256, 256, (g, w, hh) => {
+  const portalTex = canvasTex(256, 128, (g, w, hh) => {
     const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#6a4a9a'); gr.addColorStop(0.55, '#f3c47a'); gr.addColorStop(0.7, '#fff6e0'); gr.addColorStop(1, '#f4ecd8'); g.fillStyle = gr; g.fillRect(0, 0, w, hh);
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(90, 120, 16, 0, 7); g.fill(); g.fillStyle = '#ffd27a'; g.beginPath(); g.arc(160, 108, 20, 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.85)'; [[50, 70, 30], [190, 60, 24], [130, 50, 18]].forEach(([x, y, r]) => { g.fillRect(x - r, y, r * 2, 8); g.beginPath(); g.moveTo(x - r, y + 8); g.lineTo(x, y + 26); g.lineTo(x + r, y + 8); g.fill(); });
+    for (const [x, y, radius, color] of [[100, 54, 13, '#fff3ff'], [163, 46, 17, '#ffdc88']]) {
+      const aura = g.createRadialGradient(x, y, radius * 0.6, x, y, radius * 2.4);
+      aura.addColorStop(0, color); aura.addColorStop(1, '#fff5db00');
+      g.fillStyle = aura; g.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
+      g.fillStyle = color; g.beginPath(); g.arc(x, y, radius, 0, Math.PI * 2); g.fill();
+    }
+    for (const [x, y, radius, color] of [[56, 76, 25, '#9c80ad'], [200, 80, 31, '#8e6e9a'], [133, 86, 20, '#bea0bb']]) {
+      g.fillStyle = color; g.beginPath(); g.moveTo(x - radius, y);
+      g.lineTo(x + radius, y - 3); g.lineTo(x + radius * 0.48, y + 11);
+      g.lineTo(x + radius * 0.12, y + 28); g.lineTo(x - radius * 0.48, y + 10);
+      g.closePath(); g.fill();
+      g.fillStyle = '#ffeac5'; g.fillRect(x - radius * 0.72, y - 2, radius * 1.4, 3);
+    }
+    for (let i = 0; i < 34; i++) {
+      g.fillStyle = i % 3 ? '#fff3cd99' : '#fff8e9';
+      g.fillRect(32 + i * 31 % 193, 24 + i * 43 % 90, 1 + i % 2, 1 + i % 2);
+    }
   });
-  const portal = mesh(new THREE.CircleGeometry(2.1, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ map: portalTex, transparent: true, opacity: 0, side: THREE.DoubleSide }), 0, 0, 0, archG);
+  const portalGeo = new THREE.CircleGeometry(2.1, 32, 0, Math.PI);
+  const portalUV = portalGeo.attributes.uv;
+  for (let i = 0; i < portalUV.count; i++) portalUV.setY(i, portalUV.getY(i) * 2 - 1);
+  const portal = mesh(portalGeo, new THREE.MeshBasicMaterial({ map: portalTex, transparent: true, opacity: 0, side: THREE.DoubleSide }), 0, 0, 0, archG);
   const archHalo = halo(0xfff0c8, 6, 0, 1.2, 0, archG, 0);
   archRing.visible = false;
   const stoneCollected = () => hooks.hasStone?.() === true;
-  animated.push(t => {
+  animated.push((t, dt) => {
     if (!gG.visible) return;
     if (!stoneCollected()) { portal.material.opacity = archHalo.material.opacity = 0; archRing.visible = false; return; }
-    portal.material.opacity += (0.95 - portal.material.opacity) * 0.05;
+    portal.material.opacity += (0.95 - portal.material.opacity) * (1 - Math.exp(-dt * 4));
     archHalo.material.opacity = portal.material.opacity * (0.45 + Math.sin(t * 2.4) * 0.15);
     archRing.visible = portal.material.opacity > 0.05;
   });

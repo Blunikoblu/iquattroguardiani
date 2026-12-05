@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612051801';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051801';
-import { h } from './util.js?v=202612051801';
-import { audio } from './audio.js?v=202612051801';
-import { Avatar, previewRenderer } from './avatars.js?v=202612051801';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051840';
-import { createDiario } from './diario.js?v=202612051801';
-import { createPowers } from './powers.js?v=202612051801';
-import { createAttivita } from './attivita.js?v=202612051840';
-import { createLuoghi } from './luoghi.js?v=202612051801';
-import { RUNE_CACCIA } from './rune.js?v=202612051801';
-import { testo } from './testi.js?v=202612051801';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612051801';
-import { createNet } from './net.js?v=202612051801';
-import { createUI } from './ui.js?v=202612051801';
+import { createFX } from './fx.js?v=202612051856';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051856';
+import { h } from './util.js?v=202612051856';
+import { audio } from './audio.js?v=202612051856';
+import { Avatar, previewRenderer } from './avatars.js?v=202612051856';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051856';
+import { createDiario } from './diario.js?v=202612051856';
+import { createPowers } from './powers.js?v=202612051856';
+import { createAttivita } from './attivita.js?v=202612051856';
+import { createLuoghi } from './luoghi.js?v=202612051856';
+import { RUNE_CACCIA } from './rune.js?v=202612051856';
+import { testo } from './testi.js?v=202612051856';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612051856';
+import { createNet } from './net.js?v=202612051856';
+import { createUI } from './ui.js?v=202612051856';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -212,8 +212,9 @@ function pickTarget() {
     if (o.proximity && dist < o.proximity && o.secret && !secrets.has(o.secret) && !riding) use(o);
     if (!o._near) continue;
     const dot = dist > 0.01 ? (dx * fx + dz * fz) / dist : 1;
-    const s = dot - dist * 0.12 + (o.hidden ? -0.1 : 0);
-    if ((dot > 0.15 || (isTouch && !o.hidden && dist <= r * 0.8)) && s > bestS) { best = o; bestS = s; }
+    const close = !o.hidden && dist <= Math.min(1.05, r * 0.8);
+    const s = dot - dist * 0.21 + (close ? 0.5 : 0) + (o.hidden ? -0.1 : 0);
+    if ((dot > 0.15 || close || (isTouch && !o.hidden && dist <= r * 0.8)) && s > bestS) { best = o; bestS = s; }
   }
   return best;
 }
@@ -279,7 +280,7 @@ function showTapMark(p) { tapMark.position.set(p.x, 0.05 + (attivita.groundAt(p.
 
 addEventListener('keydown', e => {
   if (!entered || e.target.tagName === 'INPUT' || ui.panelOpen) return;
-  if ((e.code === 'KeyE' || e.code === 'Enter') && current) { e.preventDefault(); use(current); return; }
+  if (!e.repeat && (e.code === 'KeyE' || e.code === 'Enter') && current) { e.preventDefault(); use(current); return; }
   if (e.code === 'KeyV') { setView(viewMode === 'terza' ? 'prima' : 'terza'); return; }
   if (e.code === 'KeyM') { toggleAudio(); return; }
   const em = EMOTES.find(x => x.key === e.key); if (em) say(em.id);
@@ -351,11 +352,12 @@ function takeStone(id) {
   ui.closePanel();
   const firstStone = secrets.badge('pietra');
   if (myChoice.av !== id) setGuardian(id);
-  else { me.play('party'); ui.toast(`La pietra ti riconosce, ${guardian.nome}.`); }
-  if (firstStone) {
-    audio.light();
-    setTimeout(() => ui.toast('La superficie del lago si solleva in un arco di luce. Oltre l’arco c’è una spiaggia bianca, sotto due soli.'), 900);
-  }
+  me.play('party');
+  audio.light();
+  world.footRing(player.pos.x, player.pos.z, guardian.col);
+  ui.toast(firstStone
+    ? `Pietra ${guardian.pietra} raccolta. L’arco di luce verso Luminos è aperto.`
+    : `Pietra ${guardian.pietra} raccolta. Il tuo dono è ${guardian.dono}.`, 'found');
 }
 // la traversata: da Marechiaro si esce in barca, si gira al largo e si doppia il promontorio
 const RIDE = new THREE.CatmullRomCurve3(
@@ -543,7 +545,7 @@ function paintPower() { const a = AVATARS.find(x => x.id === myChoice.av); power
 powerBtn.onclick = usePower;
 jumpBtn.onclick = () => { if (entered && !ui.panelOpen) player.jump(); };
 if (isTouch) jumpBtn.hidden = false;
-addEventListener('keydown', e => { if (e.code === 'KeyF' && entered && !ui.panelOpen && e.target.tagName !== 'INPUT') usePower(); });
+addEventListener('keydown', e => { if (!e.repeat && e.code === 'KeyF' && entered && !ui.panelOpen && e.target.tagName !== 'INPUT') usePower(); });
 paintPower();
 
 // ---------- Primi passi: cinque azioni, senza muri di testo ----------
@@ -582,11 +584,11 @@ let entered = false;
 let last = performance.now(), slowFrames = 0, manual = false, manualTime = 0;
 function frame(t) {
   if (manual) { requestAnimationFrame(frame); return; }
-  const dt = Math.min((t - last) / 1000, 0.05); last = t;
-  tick(dt, t / 1000);
+  const elapsed = (t - last) / 1000; last = t;
+  tick(Math.min(elapsed, 0.05), t / 1000, elapsed);
   requestAnimationFrame(frame);
 }
-function tick(dt, time) {
+function tick(dt, time, frameTime = dt) {
   player.enabled = entered && !ui.panelOpen && !riding;
   if (riding) rideStep(dt, time);
   const mySpeed = player.update(dt);
@@ -667,9 +669,9 @@ function tick(dt, time) {
 
   if (cinema) cinema(dt); else updateCamera(dt, zona);
   if (window.__lu?.camHook) window.__lu.camHook(camera, time, dt); // riprese dei video
-  if (!manual && dt > 0.034) { if (++slowFrames > 90 && pixelRatio > 0.75) { pixelRatio = Math.max(0.75, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false); fx.resize(); slowFrames = 0; } }
+  if (!manual && frameTime > 0.038) { if (++slowFrames > 90 && pixelRatio > 0.75) { pixelRatio = Math.max(0.75, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false); fx.resize(); slowFrames = 0; } }
   else slowFrames = Math.max(0, slowFrames - 1);
-  fx.render(dt, p, luoghi.groupOf(reg) || world.groupOf(reg));
+  fx.render(dt, p, luoghi.groupOf(reg) || world.groupOf(reg), manual ? 0 : frameTime);
 }
 requestAnimationFrame(frame);
 

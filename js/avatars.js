@@ -327,7 +327,8 @@ export class Avatar {
       upper.position.y = this.body.position.y;
       const phase = this.walk / (2 * Math.PI) + i * 0.5;
       const cycle = phase % 1;
-      const stance = 0.60, step = stride * 0.30 * this.gait;
+      const stance = 0.62 - run * 0.13;
+      const step = stride * stance * 0.5 * this.gait;
       const swing = THREE.MathUtils.smoothstep(cycle, stance, 1);
       const forward = cycle < stance ? step * (1 - 2 * cycle / stance) : step * (2 * swing - 1);
       const lift = cycle < stance ? 0 : Math.sin(swing * Math.PI) * this.gait * (0.09 + 0.09 * run);
@@ -341,7 +342,8 @@ export class Avatar {
       else if (airborne) { hip = i ? 0.38 : 0.68; knee = i ? -0.71 : -0.93; }
       upper.rotation.x += (hip - upper.rotation.x) * k;
       lower.rotation.x += (knee - lower.rotation.x) * k;
-      foot.rotation.x = -upper.rotation.x - lower.rotation.x + (airborne ? -0.19 : 0);
+      const toe = seated ? 0 : airborne ? -0.19 : Math.sin(swing * 2 * Math.PI) * this.gait * (0.13 + run * 0.17);
+      foot.rotation.x = -upper.rotation.x - lower.rotation.x + toe;
     });
     this.arms.forEach(({ upper, lower }, i) => {
       upper.rotation.x += (arms[i] - upper.rotation.x) * k;

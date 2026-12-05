@@ -103,7 +103,7 @@ export function createFX(renderer, scene, camera, opts) {
     makeWater,
     // dt per scendere di qualità da soli se il dispositivo fatica
     // una sola luce del sole proietta ombre: quella del luogo in cui ti trovi
-    render(dt, focus, group) {
+    render(dt, focus, group, frameTime = dt) {
       if (water && water.parent && water.parent.visible) water.material.uniforms.time.value += dt * 0.55;
       if (renderer.shadowMap.enabled && focus) for (const { light, off } of suns) {
         const want = !group || light.parent === group;
@@ -111,7 +111,7 @@ export function createFX(renderer, scene, camera, opts) {
         if (!want || !light.parent || !light.parent.visible) continue;
         light.position.set(focus.x + off.x, off.y, focus.z + off.z); light.target.position.set(focus.x, 0, focus.z); light.target.updateMatrixWorld();
       }
-      if (dt > 0.045) slow++; else slow = Math.max(0, slow - 1);
+      if (frameTime > 0.045) slow++; else slow = Math.max(0, slow - 1);
       if (slow > 120) {
         slow = 0;
         if (quality === 'alta') { quality = 'media'; setShadows(false); if (water) { water.visible = false; water.parent.children.forEach(c => { if (c.userData.replaced) c.visible = true; }); } }
