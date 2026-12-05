@@ -2207,7 +2207,7 @@ export function buildWorld(scene, data, hooks) {
     const branch = gardenBranches[1];
     branch.area.off = false; branch.crossing.visible = true;
   }
-  edge(GXL, GZ, 12.0, 10.9, [Math.PI, -Math.PI / 2, Math.PI / 2, -0.52, 0.56]);
+  edge(GXL, GZ, 12.0, 10.9, [Math.PI, -Math.PI / 2, Math.PI / 2, -0.52, 0.56, 0]);
   animated.push(t => { if (!gL.visible) return; for (const o of terraces) o.g.position.y = o.y + Math.sin(t * 0.5 + o.s) * 0.25; });
   // fiori luminosi
   { const fl = []; for (let i = 0; i < 70; i++) { const a = rnd(0, 6.28), r = rnd(3, 10.5); const x = GXL + Math.cos(a) * r, z = GZ + Math.sin(a) * r * 0.9; fl.push([x, z]); }
