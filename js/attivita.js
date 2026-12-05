@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612052144';
-import { tideState, zoneOf } from './world.js?v=202612052221';
-import { RUNE_CACCIA } from './rune.js?v=202612052144';
-import { drawRune } from './secrets.js?v=202612052144';
-import { testo } from './testi.js?v=202612052144';
-import { AVATARS } from './config.js?v=202612052144';
+import { h } from './util.js?v=202612052216';
+import { tideState, zoneOf } from './world.js?v=202612052229';
+import { RUNE_CACCIA } from './rune.js?v=202612052216';
+import { drawRune } from './secrets.js?v=202612052216';
+import { testo } from './testi.js?v=202612052216';
+import { AVATARS } from './config.js?v=202612052216';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -49,6 +49,27 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   const crabObj = add({ id: 'granchio', name: 'Un granchio', pos: [GX - 8, 0.2, CZ + 5], radius: 1.8, markerY: 0.7, desc: 'Cammina di lato.',
     use: () => { diario.creatura('granchio'); hooks.toast('🦀 Il granchio si ferma, alza le chele e riparte di lato, verso i sassi.'); } });
   animated.push((t) => { if (!gG.visible) return; const a = t * 0.12; const x = GX - 8 + Math.sin(a) * 2.2, z = CZ + 5 + Math.sin(a * 0.7) * 0.8; crab.position.set(x, 0.02, z); crab.rotation.y = 0.3; crabObj.pos.set(x, 0.2, z); });
+  const butterflies=[];
+  const wingShape=new THREE.Shape();
+  wingShape.moveTo(0,.01);wingShape.bezierCurveTo(.12,-.17,.23,-.13,.20,.01);
+  wingShape.bezierCurveTo(.155,.12,.034,.105,0,.01);
+  const butterflyWing=new THREE.ShapeGeometry(wingShape,12).rotateX(-Math.PI/2);
+  const wingPatterns=[0xe9a449,0xcf826d,0xb7a3dc].map(color=>new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.86}));
+  for(let i=0;i<6;i++){
+    const body=new THREE.Group();body.name='Farfalla dei Giardini';gL.add(body);
+    mesh(new THREE.CapsuleGeometry(.013,.113,2,6),lam(0x584336),0,0,0,body).rotation.x=Math.PI/2;
+    const wings=[-1,1].map(side=>{const wing=mesh(butterflyWing,wingPatterns[i%3],0,0,0,body);wing.scale.x=side;return wing;});
+    butterflies.push({body,wings});
+  }
+  animated.push(t=>{
+    if(!gL.visible)return;
+    butterflies.forEach(({body,wings},i)=>{
+      const a=t*(1.02+i*.061)+i*2.39,r=.47+(i%3)*.29;
+      body.position.set(GXL-2+Math.cos(a)*r,.63+i*.075+Math.sin(t*2.2+i)*.16,GZ-3+Math.sin(a)*r);
+      body.rotation.y=Math.atan2(Math.sin(a),-Math.cos(a));
+      for(let j=0;j<wings.length;j++)wings[j].rotation.z=(j?1:-1)*Math.sin(t*21+i)*.91;
+    });
+  });
   add({ id: 'farfalle', name: 'Le farfalle', pos: [GXL - 2, 0.8, GZ - 3], radius: 2.4, markerY: 1.6, desc: 'Volano tra i fiori.',
     use: () => { diario.creatura('farfalla'); hooks.toast(me().av === 'luca' ? testo('farfalle-luca', 'farfalle-g') : testo('farfalle-g')); } });
 
@@ -109,14 +130,42 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   // il lupo di foglie dorate: nei Giardini Sospesi, compare quando Luca chiama la natura
   let lupoT = 0;
   const wolf = new THREE.Group(); wolf.position.set(GXL + 3, 0, GZ - 3); wolf.rotation.y = 2.4; gL.add(wolf); wolf.visible = false;
-  { const wm = new THREE.MeshStandardMaterial({ color: 0xd8a83a, emissive: 0x6a4a10, emissiveIntensity: 0.6, roughness: 0.5, flatShading: true });
-    const b = mesh(new THREE.IcosahedronGeometry(0.5, 1), wm, 0, 0.75, 0, wolf); b.scale.set(0.8, 0.7, 1.5);
-    mesh(new THREE.IcosahedronGeometry(0.3, 1), wm, 0, 1.05, -0.75, wolf); mesh(new THREE.ConeGeometry(0.12, 0.35, 5), wm, 0, 0.98, -1.05, wolf).rotation.x = -Math.PI / 2;
-    for (const s of [-1, 1]) { mesh(new THREE.ConeGeometry(0.07, 0.2, 4), wm, s * 0.14, 1.32, -0.72, wolf); for (const z of [-0.45, 0.45]) mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 5), wm, s * 0.2, 0.28, z, wolf); }
-    mesh(new THREE.ConeGeometry(0.12, 0.7, 5), wm, 0, 0.85, 0.85, wolf).rotation.x = 1.0; }
+  const wolfFur=new THREE.MeshStandardMaterial({color:0xb9975a,roughness:.84});
+  const darkFur=new THREE.MeshStandardMaterial({color:0x705238,roughness:.85});
+  const paleFur=new THREE.MeshStandardMaterial({color:0xdfbf79,roughness:.87});
+  function oval(m,x,y,z,sx,sy,sz){
+    const o=mesh(new THREE.SphereGeometry(1,12,9),m,x,y,z,wolf);o.scale.set(sx,sy,sz);return o;
+  }
+  oval(wolfFur,0,.73,.02,.25,.29,.63);
+  oval(paleFur,0,.73,-.37,.234,.29,.34);
+  oval(wolfFur,0,.71,.40,.22,.24,.31);
+  oval(wolfFur,0,.99,-.59,.188,.23,.27).rotation.x=.45;
+  oval(wolfFur,0,1.10,-.78,.16,.155,.20);
+  oval(paleFur,0,1.03,-.95,.103,.071,.19);
+  oval(darkFur,0,1.06,-1.099,.075,.04,.057);
+  for(const side of [-1,1]){
+    const ear=mesh(new THREE.ConeGeometry(.076,.206,10),darkFur,side*.098,1.293,-.75,wolf);
+    ear.scale.z=.53;ear.rotation.z=-side*.24;
+    oval(darkFur,side*.118,1.133,-.903,.023,.019,.016);
+    for(const z of [-.38,.40]){
+      const thigh=oval(wolfFur,side*.142,.47,z,.087,.234,z>0?.14:.093);
+      thigh.rotation.x=z>0?-.29:.04;
+      const ankle=oval(darkFur,side*.148,.23,z+(z>0?.057:0),.049,.177,.056);
+      ankle.rotation.x=z>0?.20:-.07;
+      oval(paleFur,side*.148,.061,z-.039,.073,.059,.095);
+    }
+  }
+  const tail=oval(wolfFur,0,.57,.84,.105,.108,.41);
+  tail.rotation.x=.46;
+  const leafGeo=new THREE.SphereGeometry(1,8,6), leafMat=new THREE.MeshStandardMaterial({color:0xceb06b,roughness:.68,metalness:.1});
+  for(let i=0;i<24;i++){
+    const a=i*2.399,z=-.46+i%8*.132;
+    const leaf=mesh(leafGeo,leafMat,Math.sin(a)*.23,.74+Math.cos(a)*.261,z,wolf);
+    leaf.scale.set(.069,.019,.177);leaf.rotation.set(.38,a,.52*Math.sin(i));
+  }
   add({ id: 'lupo', name: 'Il lupo di foglie dorate', pos: [GXL + 3, 1, GZ - 3], radius: 2.6, markerY: 2.0, desc: 'Ricoperto di foglie dorate.', enabled: () => lupoT > 0,
     use: () => { diario.creatura('lupo'); hooks.toast(me().av === 'luca' ? testo('lupo-luca', 'lupo-g') : testo('lupo-g')); } });
-  animated.push((t, dt) => { if (lupoT > 0) lupoT -= dt; wolf.visible = lupoT > 0; });
+  animated.push((t, dt) => { if (lupoT > 0) lupoT -= dt; wolf.visible = lupoT > 0; if (wolf.visible) tail.rotation.y = Math.sin(t*1.95)*.19; });
   // Marco e l'acqua: lo zampillo della fontana
   const jet = mesh(new THREE.CylinderGeometry(0.05, 0.12, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9fd8ff).multiplyScalar(1.3), transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }), -6, 1.4, 15.6, gM); jet.visible = false; let jetT = 0;
   powers.spot({ id: 'fontana-acqua', x: -6, z: 15.6, r: 3.5, who: ['marco'], shared: true, act: () => { jetT = 4; jet.visible = true; if (near(-6, 15.6, 6)) hooks.toast('💧 L\'acqua della fontana si alza in uno zampillo, alto e dritto, poi ricade.'); return true; } });
