@@ -4,8 +4,8 @@
 // - NIENTE testo libero: chi riceve accetta solo nomi e frasi che esistono già nelle liste del mondo.
 // - Accesso anonimo invisibile (sessione per scheda, in sessionStorage). Nessuna email, nessun dato personale.
 // - Se qualcosa non va: canale pubblico di ripiego, poi modalità individuale.
-import { SUPABASE_URL, SUPABASE_KEY, CHANNEL_PRIVATE, CHANNEL_PUBLIC, NET, AVATARS, EMOTES, FRASI, WORLD, ZONES, isNome } from './config.js?v=202612051916';
-import { clamp, randomId } from './util.js?v=202612051916';
+import { SUPABASE_URL, SUPABASE_KEY, CHANNEL_PRIVATE, CHANNEL_PUBLIC, NET, AVATARS, EMOTES, FRASI, WORLD, ZONES, isNome } from './config.js?v=202612051927';
+import { clamp, randomId } from './util.js?v=202612051927';
 
 const AV = new Map(AVATARS.map(a => [a.id, a]));
 const SAY_IDS = new Set([...EMOTES.map(e => e.id), ...FRASI.map(f => f.id)]);
@@ -20,7 +20,7 @@ export function createNet(h) {
   let last = { x: 0, z: 0, r: 0, pose: '', sent: 0, sx: 99, sz: 99, sr: 99, spose: '' };
   let sbPromise = null, lastSay = 0, connecting = false;
   function client() {
-    sbPromise ||= import('../supabase.min.js?v=202612051916').then(({ createClient }) => (sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    sbPromise ||= import('../supabase.min.js?v=202612051927').then(({ createClient }) => (sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { storage: window.sessionStorage, storageKey: 'luminos-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       realtime: { params: { eventsPerSecond: 20 }, heartbeatIntervalMs: 20000 },
     })));
@@ -63,7 +63,7 @@ export function createNet(h) {
     if (!p || typeof p.i !== 'string' || !peers.has(p.i) || !allow(p.i)) return;
     const x = +p.x, z = +p.z, r = +p.r, y = p.y == null ? 0 : +p.y;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(r) || !Number.isFinite(y)) return;
-    h.onPos?.(p.i, clamp(x, WORLD.x0, WORLD.x1), clamp(z, WORLD.z0, WORLD.z1), Math.atan2(Math.sin(r), Math.cos(r)), clamp(y, -8, 12), p.p === 'seat' || p.p === 'air' ? p.p : '');
+    h.onPos?.(p.i, clamp(x, WORLD.x0, WORLD.x1), clamp(z, WORLD.z0, WORLD.z1), Math.atan2(Math.sin(r), Math.cos(r)), clamp(y, -8, 15), p.p === 'seat' || p.p === 'air' ? p.p : '');
   }
   // Attività condivise: ogni tipo di messaggio ha il suo controllo. Niente testo libero, solo codici e numeri.
   const G4 = new Set(['marco', 'sophia', 'giulia', 'luca']);

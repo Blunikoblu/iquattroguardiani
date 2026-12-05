@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612051916';
-import { h, wrapText } from './util.js?v=202612051916';
-import { Avatar } from './avatars.js?v=202612051916';
-import { drawRune } from './secrets.js?v=202612051916';
+import { AVATARS } from './config.js?v=202612051927';
+import { h, wrapText } from './util.js?v=202612051927';
+import { Avatar } from './avatars.js?v=202612051927';
+import { drawRune } from './secrets.js?v=202612051927';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -181,8 +181,80 @@ export function buildWorld(scene, data, hooks) {
   });
   quayTex.wrapS = quayTex.wrapT = THREE.RepeatWrapping; quayTex.repeat.set(10, 3);
   mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
+  // Quote del borgo: carreggiata, collisioni e movimento usano lo stesso profilo.
+  const villageProfile = [[17.7,0],[20.1,0],[29,3.55],[31,3.55],[40.6,7.44],[42.7,7.44],[51.8,11.25],[57.5,11.25]];
+  const villageStreets = [];
+  function villageGround(z) {
+    for (let i = 1; i < villageProfile.length; i++) {
+      const [end, high] = villageProfile[i];
+      if (z > end) continue;
+      const [start, low] = villageProfile[i - 1];
+      return THREE.MathUtils.lerp(low, high, THREE.MathUtils.clamp((z - start) / (end - start), 0, 1));
+    }
+    return villageProfile[villageProfile.length - 1][1];
+  }
+  areas.push(
+    { id: 'via-del-forno', x0: -11.9, x1: 1.8, z0: 16.35, z1: 19.48 },
+    { id: 'via-della-collina', x0: -2.13, x1: 2.13, z0: 17.65, z1: 53.0 },
+    { id: 'piazzetta-alta', x0: -2.55, x1: 8.25, z0: 51.8, z1: 56.15 }
+  );
+  function streetSlab(name, x0, x1, z0, z1, y0, y1) {
+    const geometry = new THREE.BufferGeometry().setIndex([0,2,1,1,2,3]);
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      x0,y0,z0, x1,y0,z0, x0,y1,z1, x1,y1,z1,
+    ], 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
+      x0 * 0.21,z0 * 0.21, x1 * 0.21,z0 * 0.21, x0 * 0.21,z1 * 0.21, x1 * 0.21,z1 * 0.21,
+    ], 2));
+    geometry.computeVertexNormals();
+    const road = mesh(geometry, streetMaterial, 0, 0, 0, gM);
+    road.name = name;
+    road.userData.ground = true;
+    villageStreets.push(road);
+  }
+  const streetTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#6e665a'; g.fillRect(0, 0, w, h);
+    const colors = ['#b4a694','#aea08c','#bdb09d','#9e9385','#c6b7a3','#a99d8d'];
+    for (let row = 0; row < 8; row++) for (let col = -1; col < 8; col++) {
+      const x = col * 32 + row % 2 * 16, y = row * 32;
+      const wrapped = (col + 8) % 8;
+      g.fillStyle = colors[(row * 11 + wrapped * 7) % colors.length];
+      g.beginPath(); g.roundRect(x + 1,y + 1,30,30,3); g.fill();
+      g.fillStyle = '#f6e5c050'; g.fillRect(x + 4,y + 3,23,2);
+      g.fillStyle = '#75665548'; g.fillRect(x + 4,y + 27,23,2);
+    }
+  });
+  streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping;
+  streetTex.anisotropy = 4;
+  const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.035, roughness: 0.91 });
+  streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
+  for (let i = 1; i < villageProfile.length - 1; i++) {
+    const [z0, y0] = villageProfile[i - 1], [z1,y1] = villageProfile[i];
+    streetSlab('Salita di Marechiaro', -2.14, 2.14, z0, z1, y0 + 0.007, y1 + 0.007);
+    const grade = Math.atan2(y1 - y0, z1 - z0), depth = Math.hypot(y1-y0,z1-z0);
+    for (const side of [-1, 1]) {
+      box(0.25, 0.59, depth + 0.06, lam(0xa49982), side * 2.25, (y0 + y1) / 2 + 0.24, (z0 + z1) / 2, gM).rotation.x = -grade;
+    }
+    const footingGeo = new THREE.BufferGeometry().setIndex([0,1,2,1,3,2]);
+    footingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0,-0.6,z0, 0,-0.6,z1, 0,y0,z0, 0,y1,z1
+    ], 3));
+    footingGeo.computeVertexNormals();
+    const stone = lam(0x9c8c76, { side: THREE.DoubleSide });
+    for (const side of [-1, 1]) mesh(footingGeo, stone, side * 2.14, 0, 0, gM);
+  }
+  streetSlab('Piazzetta della casa di Marco', -2.55, 8.25, 51.8, 56.15, 11.257, 11.257);
+  box(10.8, 2, 4.35, lam(0x9d8b72), 2.85, 10.245, 53.975, gM).userData.ground = true;
   const hillMat = lam(0x9a8f62);
-  for (let i = 0; i < 9; i++) { const zz = 21 + i * 4, yy = i * 2.2; box(110 - i * 7, yy + 2.2, 4.2, i % 2 ? hillMat : lam(0x8a8358), 0, (yy + 2.2) / 2 - 1, zz, gM); }
+  for (let i = 0; i < 9; i++) {
+    const z = 21.52 + i * 4, floor = i * 2.2 + 1.2;
+    const span = (110 - i * 7) / 2, gap = i >= 7 ? 9.0 : 2.47;
+    for (const side of [-1, 1]) {
+      const earth = box(span - gap, floor + 1, 4.18, i % 2 ? hillMat : lam(0x8a8358),
+        side * (span + gap) / 2, (floor - 1) / 2, z, gM);
+      earth.userData.ground = true;
+    }
+  }
   // case bianche con le persiane verdi
   const houses = [];
   const plaster = canvasTex(128, 128, (g, w, h) => {
@@ -208,7 +280,7 @@ export function buildWorld(scene, data, hooks) {
   for (let i = 0; i < 8; i++) {
     const zz = 22 + i * 4, yy = i * 2.2 + 1.2, span = 50 - i * 3.2;
     for (let x = -span; x < span; x += srnd(5, 8)) {
-      if (i === 0 && Math.abs(x) < 13) continue;
+      if (Math.abs(x) < (i === 0 ? 13 : i >= 7 ? 13 : 5.7)) continue;
       const w = srnd(3.4, 5), hh = srnd(3.2, 5.2), d = 3.4;
       box(w, hh, d, white, x, yy + hh / 2, zz, gM); houses.push({ x, w, hh, yy, zz, d });
       const pitched = srnd(0, 1) < 0.63;
@@ -231,8 +303,22 @@ export function buildWorld(scene, data, hooks) {
       for (let fx = x - w / 2 + 0.9; fx < x + w / 2 - 0.6; fx += 1.5) { const fy = yy + hh * 0.62; box(0.55, 0.8, 0.05, win, fx, fy, zz - d / 2 - 0.02, gM); box(0.28, 0.82, 0.06, shutter, fx - 0.42, fy, zz - d / 2 - 0.03, gM); box(0.28, 0.82, 0.06, shutterOpen, fx + 0.42, fy, zz - d / 2 - 0.03, gM); }
     }
   }
-  // l'ultima casa in cima alla collina, con le persiane verdi accostate
-  box(5, 4.6, 3.6, white, 6, 8 * 2.2 + 1.2 + 2.3, 22 + 8 * 4, gM); box(0.9, 1.1, 0.06, shutter, 6, 8 * 2.2 + 1.2 + 3, 22 + 8 * 4 - 1.83, gM);
+  // Casa bianca in cima alla salita, con le persiane verdi accostate.
+  const upperX = 5.6, upperZ = 56.0, upperBase = villageGround(56);
+  box(4.5, 3.9, 3.2, white, upperX, upperBase + 1.95, upperZ, gM);
+  box(4.72, 0.19, 3.47, roof, upperX, upperBase + 3.96, upperZ, gM);
+  box(0.92, 1.99, 0.09, lam(0x574234), upperX, upperBase + 1.0, upperZ - 1.63, gM);
+  for (const side of [-1, 1]) {
+    const x = upperX + side * 1.32;
+    box(0.87, 0.95, 0.075, win, x, upperBase + 2.47, upperZ - 1.64, gM);
+    box(0.77, 0.96, 0.09, shutter, x, upperBase + 2.47, upperZ - 1.69, gM);
+    box(0.98, 0.095, 0.23, lam(0xb9a892), x, upperBase + 1.98, upperZ - 1.69, gM);
+  }
+  solid(upperX, upperZ, 4.5, 3.2);
+  add({ id: 'casa-marco', name: 'La casa di Marco', pos: [upperX, upperBase + 1.02, upperZ - 1.7], radius: 2.05,
+    markerY: upperBase + 2.7, desc: 'La casa bianca con le persiane verdi, in cima alla collina.',
+    open: () => [h('h2', {}, 'La casa di Marco'),
+      h('p', {}, 'Le persiane verdi sono accostate per tenere fuori il caldo. Voltandoti verso il mare, da quassù puoi vedere il molo e la barca di Marco.')] });
 
   // Anatomia condivisa dai tursiopi della traversata e da quelli al largo.
   const dolphinSections = [
@@ -511,9 +597,9 @@ export function buildWorld(scene, data, hooks) {
       h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => hooks.rotta() }, 'Traccia la rotta'))]; } });
   // il forno di Donna Rosa
   box(7, 4.2, 4, white, -8.5, 2.1, 21.2, gM); box(1.4, 2.2, 0.06, lam(0x5a3a22), -8.5, 1.1, 19.17, gM);
-  box(1.6, 0.9, 0.05, glow(0xffc070), -6.2, 1.6, 19.17, gM); sign(2.6, 0.7, plaque('FORNO', ['di Donna Rosa'], 400, 140, '#7a4a22', 'rgba(250,244,230,.97)'), -8.5, 2.9, 19.14, 0, gM);
+  box(1.6, 0.9, 0.05, glow(0xffc070), -6.2, 1.6, 19.17, gM); sign(2.6, 0.7, plaque('FORNO', ['di Donna Rosa'], 400, 140, '#7a4a22', 'rgba(250,244,230,.97)'), -8.5, 2.9, 19.14, Math.PI, gM);
   add({ id: 'forno', name: 'Il forno di Donna Rosa', pos: [-8.5, 1.2, 18.6], radius: 2.2, markerY: 2.6, desc: 'Profumo di pane.',
-    open: () => [h('h2', {}, 'Marechiaro'), h('p', {}, 'A Marechiaro, ad agosto, il mare brilla così forte che bisogna guardarlo con gli occhi socchiusi. Le case bianche salgono la collina a gradini, e l\'aria sa di sale, di alghe e del pane appena sfornato da Donna Rosa.')] });
+    open: () => [h('h2', {}, 'Il forno di Donna Rosa'), h('p', {}, 'A Marechiaro, ad agosto, il mare brilla così forte che bisogna guardarlo con gli occhi socchiusi. Le case bianche salgono la collina a gradini, e l\'aria sa di sale, di alghe e del pane appena sfornato da Donna Rosa.')] });
   // L'insegna del forno e gli oggetti sulla soglia aiutano a riconoscerlo dalla banchina.
   const bakeryX = -8.45, bakeryZ = 18.9;
   for (const [x, width] of [[bakeryX - 1.2, 0.66], [bakeryX + 1.2, 0.52]]) {
@@ -524,6 +610,10 @@ export function buildWorld(scene, data, hooks) {
       loaf.rotation.x = Math.PI / 2; loaf.rotation.y = (i - 1) * 0.2;
     }
   }
+  const villageSign = plaque('MARECHIARO', ['Forno di Donna Rosa →', '↑ Casa di Marco'], 640, 380, '#f4dfae', '#403027');
+  box(0.09, 1.7, 0.09, 0x6c4a32, 2.14, 0.85, 17.64, gM);
+  sign(1.54, 0.9, villageSign, 2.14, 1.48, 17.52, Math.PI, gM);
+  solidR(2.14, 17.64, 0.1);
   const pierSign = plaque('MOLO', ['Barche e partenza per mare'], 384, 160, '#f4dfae', '#403027');
   box(0.085, 1.12, 0.085, 0x6c4a32, 1.32, 0.56, 13.18, gM);
   sign(0.88, 0.38, pierSign, 1.32, 1.12, 13.235, 0, gM);
@@ -1606,7 +1696,7 @@ export function buildWorld(scene, data, hooks) {
   }
 
   return {
-    objects, solids, animated, areas,
+    objects, solids, animated, areas, villageStreets, villageGround,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
       grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
