@@ -869,8 +869,8 @@ export function buildWorld(scene, data, hooks) {
       }
       const seam = Math.min(1, (next - nearest) * 7);
       const fleck = ((x * 167 + y * 251 + x * y * 13) % 97) / 97;
-      const light = Math.round(148 + 58 * seam + 25 * shade + 16 * fleck);
-      g.fillStyle = `rgb(${light},${light + 1},${light + 6})`;
+      const light = Math.round(211 + 17 * seam + 10 * shade + 13 * fleck);
+      g.fillStyle = `rgb(${light + 3},${light + 2},${light})`;
       g.fillRect(x, y, 1, 1);
       const index = y * w + x;
       grainRelief[index] = Math.round(28 + 143 * seam + 55 * fleck);
@@ -891,11 +891,29 @@ export function buildWorld(scene, data, hooks) {
     texture.needsUpdate = true;
   }
   const saltSurface = new THREE.MeshStandardMaterial({
-    map: saltTex, bumpMap: saltBump, bumpScale: 0.075,
+    map: saltTex, bumpMap: saltBump, bumpScale: 0.024,
     roughnessMap: saltRoughness, roughness: 0.88,
-    emissive: 0x352f45, emissiveIntensity: 0.55
+    emissive: 0xefedf8, emissiveIntensity: 0.13
   });
-  mesh(new THREE.CylinderGeometry(19, 15, 3, 32).scale(1, 1, 0.62), saltSurface, LX, -1.5, 2, gL);
+  const beach = mesh(new THREE.CylinderGeometry(19, 15, 3, 32).scale(1, 1, 0.62), saltSurface, LX, -1.5, 2, gL);
+  beach.name = 'Spiaggia di sale bianco';
+  beach.userData.ground = true;
+  // Bassi mucchi di sale accanto alle ceste, nella zona delle raccoglitrici.
+  const saltHeaps = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 1), saltSurface, 15);
+  saltHeaps.name = 'Sale raccolto accanto alle ceste';
+  saltHeaps.userData.noShadow = true;
+  const heap = new THREE.Object3D();
+  for (let i = 0; i < saltHeaps.count; i++) {
+    const row = Math.floor(i / 5), offset = i % 5 - 2;
+    heap.position.set(LX + [-4, 3.5, 8][row] + offset * 0.26,
+      -0.035, -2.55 + Math.cos(i * 2.4) * 0.36);
+    heap.scale.set(0.31 + (i % 3) * 0.08, 0.12 + (i % 4) * 0.035, 0.29);
+    heap.rotation.y = i * 2.4;
+    heap.updateMatrix();
+    saltHeaps.setMatrixAt(i, heap.matrix);
+  }
+  gL.add(saltHeaps);
 
   const quartzGeometry = new THREE.CylinderGeometry(0.13, 0.26, 0.85, 5);
   const quartzTip = quartzGeometry.attributes.position;
