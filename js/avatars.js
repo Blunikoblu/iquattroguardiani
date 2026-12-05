@@ -207,7 +207,7 @@ function adult(r, o) {
     part(box(.28,.067,.033),std(shade(o.cloth,.66)),0,-.688,-.221,r.body);
   }
   r.headY = 0.76;
-  face(r, { hair: o.hair, iris: 0x4a3a2a, brow: o.hair, skin: o.skin ?? 0xdba886 }, 0.85);
+  face(r, { hair: o.hair, iris: o.iris ?? 0x4a3a2a, brow: o.hair, skin: o.skin ?? 0xdba886 }, 0.85);
   const H = r.head;
   hairCap(r, hairM, 0.85, 0.215, o.long ? 2.05 : 1.77);
   if (o.long) blob(H, hairM, [[0, -0.12, 0.13, 0.15, 1.1, 1.4, 0.6], [-0.15, -0.1, 0.0, 0.07, 0.8, 1.6, 1], [0.15, -0.1, 0.0, 0.07, 0.8, 1.6, 1]]);
@@ -238,6 +238,8 @@ const BUILDERS = {
   },
   luca(c, r) { kid(c, r, { s: 0.86, top: 0x56704a, pants: 0x4a5a78, hair: 0x7a4a26, brow: 0x5a3418, style: 'curls', hood: true, strings: true, pack: 0x5a4636, pack2: 0x3e3026 }); },
   tonino(c, r) { adult(r, { cloth: 0x46586a, pants: 0x34343c, hair: 0xd8d4cc, beard: true, cap: 0x23365a }); },
+  alithea(c,r) { adult(r,{cloth:0xd9e1eb,apron:0xa6b8cf,hair:0xf0f0ee,long:true,robe:true,iris:0x6a849d}); },
+  aldor(c,r) { adult(r,{cloth:0xc2c9c4,apron:0xe8e8d9,hair:0x605a50,robe:true,iris:0x567b9c}); },
   raccoglitrice(c, r) { adult(r, { cloth: 0xece6d8, apron: 0xc8bfa8, hair: 0x6a4a30, scarf: 0x8aa6c8, robe: true, basket: true }); },
   pescatore(c, r) { adult(r, { cloth: 0xc86a3a, pants: 0x2f3e56, hair: 0x4a3222, cap: 0x2f5a7a, skin: 0xc99070 }); },
   'mamma-marco'(c, r) { adult(r, { cloth: 0x668272, apron: 0xd7bc9a, hair: 0x50362b, long: true, pants: 0x53504b }); },

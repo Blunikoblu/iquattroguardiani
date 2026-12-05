@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612052216';
-import { h, wrapText } from './util.js?v=202612052216';
-import { Avatar } from './avatars.js?v=202612052229';
-import { drawRune } from './secrets.js?v=202612052216';
+import { AVATARS } from './config.js?v=202612052228';
+import { h, wrapText } from './util.js?v=202612052228';
+import { Avatar } from './avatars.js?v=202612052228';
+import { drawRune } from './secrets.js?v=202612052228';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -2326,7 +2326,7 @@ export function buildWorld(scene, data, hooks) {
     gL.add(saltLeft);
     animated.push(t => { if (!gL.visible) return; const st = tideState(), since = st.on ? 0 : st.t - 9; saltLeft.material.opacity = st.on ? Math.min(1, st.t / 4) : Math.max(0.15, 1 - since / 120) * (0.85 + Math.sin(t * 2.2) * 0.15); }); }
   // --- il palazzo di sale e la sua porta altissima ---
-  const PX = LX + 51.5;
+  const PX = LX + 64;
   const saltWhite = new THREE.MeshStandardMaterial({ color:0xf8f2e6, map:saltTex, bumpMap:saltBump,
     bumpScale:.047,roughness:.72,emissive:0x352c2c,emissiveIntensity:.31 });
   const palace = new THREE.Group(); palace.name='Palazzo di Alithea'; gL.add(palace);
@@ -2354,8 +2354,39 @@ export function buildWorld(scene, data, hooks) {
       box(.08,.045,w*.94,goldTrim,x-.08,y+.68*h,z,palace);
     }
   }
-  box(7.62,13.7,22.3,saltWhite,PX+3.38,6.85,GZ,palace);
-  box(2.5,18.55,10.1,saltWhite,PX+.65,9.3,GZ,palace);
+  const rearX=PX+18.65, hallStart=PX-1.42, hallHalf=10.95;
+  const palaceWalls=[];
+  const palaceWall=(w,h,d,x,y,z,collides=true)=>{
+    const wall=box(w,h,d,saltWhite,x,y,z,palace);
+    palaceWalls.push(wall);
+    if(collides)solid(x,z,w,d);
+    return wall;
+  };
+  // Corpo cavo: il vano di ingresso tra le due spalle corrisponde al portone.
+  const entranceHalf=2.61;
+  for(const side of [-1,1]){
+    const width=hallHalf-entranceHalf;
+    palaceWall(1.47,13.7,width,frontX+.69,6.85,GZ+side*(entranceHalf+width/2));
+    palaceWall(rearX-frontX,13.7,.58,(rearX+frontX)/2,6.85,GZ+side*hallHalf);
+  }
+  palaceWall(1.47,5.04,2*entranceHalf,frontX+.69,11.18,GZ,false);
+  palaceWall(2.42,4.87,10.1,PX+.65,16.135,GZ,false);
+  palaceWall(.65,13.7,hallHalf*2,rearX,6.85,GZ);
+  palaceWall(rearX-hallStart+.31,.55,hallHalf*2,(rearX+hallStart)/2,13.74,GZ,false);
+  areas.push({id:'ponte-del-palazzo',x0:448.85,x1:PX-.25,z0:GZ-2.27,z1:GZ+2.27},
+    {id:'interno-palazzo',x0:PX-1.11,x1:rearX-.27,z0:GZ-hallHalf+.29,z1:GZ+hallHalf-.29});
+  const courtBridge=box(PX-.25-448.85,.48,4.54,courtStone,(PX-.25+448.85)/2,-.24,GZ,palace);
+  courtBridge.name='Ponte lastricato verso il palazzo';courtBridge.userData.ground=true;
+  for(const z of [GZ-2.28,GZ+2.28]){
+    box(PX-449.45,.14,.12,goldTrim,(PX+448.25)/2,.055,z,palace);
+    for(let i=0;i<5;i++){
+      const x=450.4+i*2.35;
+      box(.29,.50,.29,saltWhite,x,.24,z,palace);
+      mesh(new THREE.OctahedronGeometry(.15,0),glow(0xffdcad,{k:1.55}),x,.61,z,palace);
+    }
+  }
+  const base=box(rearX-hallStart+.3,1.3,hallHalf*2,courtStone,(rearX+hallStart)/2,-.65,GZ,palace);
+  base.name='Terrazza che sostiene il palazzo';base.userData.ground=true;
   for (const [wide,height,z] of [[22.95,.27,12.76],[22.75,.28,9.82],[22.98,.32,.27]]) {
     box(.57,height,wide,saltWhite,frontX-.07,z,GZ,palace);
     box(.32,.058,wide-.18,goldTrim,frontX-.29,z-height*.24,GZ,palace);
@@ -2374,7 +2405,7 @@ export function buildWorld(scene, data, hooks) {
   // Torri affusolate, cornici aggettanti, tetti e finestre nelle lanterne.
   for(const [dz,h,r] of [[-10.25,22,1.72],[10.45,22.6,1.71],[-5.65,26.8,1.55],[5.7,28.2,1.57],[0,31.8,1.39]]){
     const x=PX+4.0+(Math.abs(dz)<.1?1.4:0),z=GZ+dz;
-    mesh(new THREE.CylinderGeometry(r*.88,r*1.13,h,16),saltWhite,x,h/2,z,palace);
+    mesh(new THREE.CylinderGeometry(r*.88,r*1.07,h-13.35,16),saltWhite,x,(h+13.35)/2,z,palace);
     for(const y of [h-7.5,h-3.6,h-.46]){
       const w=r*(1.02+.11*(h-y)/h);
       mesh(new THREE.CylinderGeometry(w,w,.24,16),y>h-1?goldTrim:saltWhite,x,y,z,palace);
@@ -2438,18 +2469,23 @@ export function buildWorld(scene, data, hooks) {
     }
   });
   const doorX=frontX-1.29;
+  const hinges=[];
   for(const side of [-1,1]){
     const z=GZ+side*1.284;
     const relief=doorTex.clone();
     relief.repeat.x=.5; relief.offset.x=side<0?.5:0;
     const doorMat=new THREE.MeshStandardMaterial({map:relief,bumpMap:relief,bumpScale:.085,roughness:.59,metalness:.17});
-    const leaf=box(.22,8.55,2.54,doorMat,doorX,4.31,z,palace);
+    const hinge=new THREE.Group();
+    hinge.position.set(doorX,0,GZ+side*2.568);palace.add(hinge);
+    hinges.push({hinge,side});
+    const localZ=-side*1.284;
+    const leaf=box(.22,8.55,2.54,doorMat,0,4.31,localZ,hinge);
     leaf.name='Battente con bassorilievi';
-    box(.37,.32,2.59,goldTrim,doorX-.055,.26,z,palace);
-    for(const inz of [-1,1])box(.23,8.47,.085,goldTrim,doorX-.12,4.29,z+inz*1.21,palace);
-    const handle=mesh(new THREE.TorusGeometry(.214,.046,10,22),goldTrim,doorX-.29,3.98,z-side*.84,palace);
+    box(.37,.32,2.59,goldTrim,-.055,.26,localZ,hinge);
+    for(const inz of [-1,1])box(.23,8.47,.085,goldTrim,-.12,4.29,localZ+inz*1.21,hinge);
+    const handle=mesh(new THREE.TorusGeometry(.214,.046,10,22),goldTrim,-.29,3.98,localZ-side*.84,hinge);
     handle.rotation.y=-Math.PI/2;
-    mesh(new THREE.SphereGeometry(.082,12,8),goldTrim,doorX-.16,4.19,z-side*.84,palace);
+    mesh(new THREE.SphereGeometry(.082,12,8),goldTrim,-.16,4.19,localZ-side*.84,hinge);
   }
   for(const side of [-1,1]){
     const z=GZ+side*2.99;
@@ -2468,13 +2504,157 @@ export function buildWorld(scene, data, hooks) {
     const sun=mesh(new THREE.CylinderGeometry(r,r,.13,24),mat,doorX-.064,y,GZ+z,palace);
     sun.rotation.z=Math.PI/2;
   }
-  solid(doorX, GZ, .46, 6.78);
+  // Doppia ghiera di conci profondi, fregio e chiave scolpita.
+  const carvedStone=new THREE.MeshStandardMaterial({color:0xe9dcc9,map:dryStoneTex,bumpMap:dryStoneTex,bumpScale:.061,roughness:.72});
+  for(const side of [-1,1]){
+    const z=GZ+3.68*side;
+    box(1.38,.29,1.03,carvedStone,doorX+.03,.20,z,palace);
+    mesh(new THREE.CylinderGeometry(.31,.41,7.67,16),carvedStone,doorX-.03,4.15,z,palace);
+    for(const y of [.48,8.02,8.30]) box(1.03,.22,.97,saltWhite,doorX-.035,y,z,palace);
+    box(.12,7.60,.084,goldTrim,doorX-.405,4.22,z,palace);
+  }
+  for(let i=0;i<33;i++){
+    const a=i/32*Math.PI,r=3.54;
+    const block=box(i===16?1.09:.78,i===16?.76:.56,i===16?.46:.337,
+      i===16?goldTrim:carvedStone,doorX-.117,8.64+Math.sin(a)*r,GZ+Math.cos(a)*r,palace);
+    block.rotation.x=a;
+  }
+  const fillet=mesh(new THREE.TorusGeometry(3.83,.062,8,56,Math.PI),goldTrim,doorX-.438,8.64,GZ,palace);
+  fillet.rotation.y=-Math.PI/2;
+  const entranceBarrier={x:doorX,z:GZ,w:.46,d:5.16,off:false};
+  solids.push(entranceBarrier);
+  let palaceOpening=0, palaceOpened=false;
+  function openPalace(){
+    if(palaceOpened)return;
+    palaceOpened=true;
+    hooks.closePanel?.();
+  }
+  animated.push((t,dt)=>{
+    if(!palaceOpened || palaceOpening>=1)return;
+    palaceOpening=Math.min(1,palaceOpening+dt/1.65);
+    const ease=THREE.MathUtils.smoothstep(palaceOpening,0,1);
+    for(const {hinge,side} of hinges)hinge.rotation.y=-side*1.48*ease;
+    entranceBarrier.off=palaceOpening>=.88;
+  });
   add({ id: 'porta', name: 'La porta del palazzo', pos: [PX - 1.4, 1.4, GZ], radius: 2.8, markerY: 4.4, desc: 'Incisa con barche, reti e ceste.',
     open: () => [h('h2', {}, 'La porta del palazzo'),
       h('p', {}, 'Una porta altissima. Sulla superficie sono incise barche, reti gettate in mare, uomini e donne che raccolgono qualcosa con grandi ceste.'),
       h('p', {}, 'Oltre questa porta c\'è la Regina Alithea. Dal soffitto della sala pendono migliaia di cristalli di sale, e la luce che danno è morbida come quella delle candele.'),
       h('p', { class: 'quote' }, '«Siate voi stessi. Il resto lo vedrà da sola.»'),
-      h('p', { class: 'muted' }, 'Il palazzo, per ora, resta chiuso.')] });
+      palaceOpened ? null : h('p', {}, h('button', {class:'btn',type:'button',onclick:openPalace},'Apri il portone'))] });
+
+  // Sala della profezia del capitolo 4 e stanze degli ospiti descritte nel capitolo 5.
+  const aisleStone=new THREE.MeshStandardMaterial({color:0xe7d2c0,map:doorTex,bumpMap:saltBump,bumpScale:.033,roughness:.67});
+  const marble=mesh(new THREE.PlaneGeometry(rearX-hallStart,12.33,1,1).rotateX(-Math.PI/2),
+    courtStone,(rearX+hallStart)/2,.012,GZ,palace);
+  marble.name='Pavimento della sala della profezia';
+  const aisle=box(15.7,.026,2.56,aisleStone,doorX+8.28,.019,GZ,palace);
+  aisle.name='Corsia intarsiata';
+  for(const side of [-1,1]) box(15.8,.027,.059,goldTrim,doorX+8.28,.025,GZ+side*1.32,palace);
+  const ceilingCrystals=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1,0),
+    new THREE.MeshStandardMaterial({ color:0xffe6c6,emissive:0xffbc75,emissiveIntensity:1.55,
+      roughness:.25,flatShading:true }),820);
+  ceilingCrystals.name='Cristalli di sale sospesi';
+  const crystal=new THREE.Object3D(), color=new THREE.Color();
+  for(let i=0;i<ceilingCrystals.count;i++){
+    const x=PX+.6+(i*81%1771)/101,z=GZ+((i*59)%1241)/101-6.15;
+    const drop=.34+(i*17%61)/35;
+    crystal.position.set(x,12.89-drop*.48,z);
+    crystal.rotation.set(Math.sin(i)*.21,i*.81,Math.cos(i*.9)*.13);
+    crystal.scale.set(.075+i%8*.013,drop,.074+i%5*.016);crystal.updateMatrix();
+    ceilingCrystals.setMatrixAt(i,crystal.matrix);
+    ceilingCrystals.setColorAt(i,color.setHex([0xffdec0,0xffe9bd,0xddddff][i%3]));
+  }
+  ceilingCrystals.userData.noShadow=true;
+  palace.add(ceilingCrystals);
+  for(const x of [PX+4,PX+12.6]){
+    const light=new THREE.PointLight(0xffd5a5,26,15,1.75);
+    light.position.set(x,5.9,GZ);palace.add(light);
+  }
+
+  // Il trono si alza su tre gradini percorribili.
+  const daisX=PX+11.5,daisDepth=5.56;
+  for(let i=0;i<3;i++){
+    const x=daisX+.55*i,len=daisX+daisDepth-x;
+    box(len,.17,5.06-i*.38,courtStone,x+len/2,.085+.17*i,GZ,palace);
+    box(.056,.068,5.05-i*.38,goldTrim,x+.027,.14+.17*i,GZ,palace);
+  }
+  function palaceGround(x,z){
+    if(x<daisX||x>daisX+daisDepth)return null;
+    for(let i=2;i>=0;i--)if(x>=daisX+i*.55&&Math.abs(z-GZ)<(5.06-i*.38)/2)return .17*(i+1);
+    return null;
+  }
+  const ice=new THREE.MeshPhysicalMaterial({color:0xaed8e7,emissive:0x65b3d1,emissiveIntensity:.75,
+    roughness:.23,clearcoat:.65,metalness:.1,bumpMap:saltBump,bumpScale:.036});
+  const throneX=PX+16.01;
+  const throne=box(.89,.27,1.42,ice,throneX,.98,GZ,palace);
+  throne.name='Trono di ghiaccio luminoso';
+  box(.29,1.99,1.47,ice,throneX+.41,1.63,GZ,palace);
+  solid(throneX,GZ,1.02,1.57);
+  for(const side of [-1,1]){
+    box(.97,.168,.26,ice,throneX,1.26,GZ+side*.71,palace);
+    mesh(new THREE.OctahedronGeometry(.39,0),ice,throneX+.38,2.74,GZ+side*.54,palace).scale.y=1.98;
+  }
+  halo(0x9de6ff,3.1,throneX+.3,1.91,GZ,palace,.27);
+  const queen=npc('alithea',throneX+.02,GZ,Math.PI/2,{parent:gL,y:.80,seated:'seat'});
+  queen.g.name='Regina Alithea';
+  let queenMoving=0,queenComing=false;
+  const court=npc('aldor',PX+2.5,GZ+2.25,Math.PI/2,{parent:gL});
+  court.g.name='Aldor nel palazzo';solidR(PX+2.5,GZ+2.25,.25);
+  add({id:'aldor-palazzo',name:'Aldor',pos:[PX+2.5,1.17,GZ+2.25],radius:2,markerY:2.33,
+    open:()=>[h('h2',{},'Aldor'),h('p',{},'La regina vi aspetta in fondo alla sala. Potete avvicinarvi al trono.')]});
+  const audience=add({id:'alithea-palazzo',name:'La regina Alithea',pos:[throneX-1.63,1.44,GZ],radius:2.15,markerY:2.47,
+    open:()=>[h('h2',{},'La regina Alithea'),h('p',{},'Le stesse pietre che avete raccolto appartennero ai primi Guardiani. Furono loro a rinchiudere l’Oscurità in un sigillo.'),h('p',{},'Ora il sigillo sta cedendo. È per questo che le pietre si sono risvegliate.')]});
+  animated.push((t,dt,ctx)=>{
+    if(!gL.visible)return;
+    const visitor=ctx?.me;
+    if(visitor && visitor.x>daisX-1.7 && visitor.x<rearX && Math.abs(visitor.z-GZ)<3.15 && !queenComing){
+      queenComing=true;queen.setSeated(false);
+    }
+    if(!queenComing || queenMoving>=1)return;
+    queenMoving=Math.min(1,queenMoving+dt/2.5);
+    queen.g.position.x=THREE.MathUtils.lerp(throneX+.02,daisX-.24,queenMoving);
+    queen.g.position.y=palaceGround(queen.g.position.x,GZ)??0;
+    queen.update(dt,queenMoving<1?1.8:0,t);
+    audience.pos.x=queen.g.position.x;
+    audience.pos.y=queen.g.position.y+1.15;
+    audience.markerY=queen.g.position.y+2.14;
+  });
+
+  // Quattro camere, con porte vere nelle pareti laterali della sala.
+  const roomNames=['Marco','Giulia','Sophia','Luca'],roomColor=[0x6586ac,0xad845f,0xa695bc,0x778d70];
+  for(const side of [-1,1]){
+    const partition=GZ+side*6.28,roomZ=GZ+side*8.34;
+    const cells=[[PX+1.49,PX+9.7],[PX+9.7,rearX-.2]];
+    cells.forEach(([a,b],i)=>{
+      const index=(side<0?0:2)+i, mid=(a+b)/2,doorW=1.52;
+      for(const [x0,x1] of [[a,mid-doorW/2],[mid+doorW/2,b]]){
+        palaceWall(x1-x0,3.82,.31,(x0+x1)/2,1.91,partition);
+      }
+      palaceWall(doorW,1.53,.31,mid,3.06,partition,false);
+      for(const sx of [-1,1])box(.13,2.29,.40,goldTrim,mid+sx*doorW/2,1.145,partition,palace);
+      const ceiling=box(b-a,0.21,4.51,alcove,mid,3.85,roomZ,palace);
+      palaceWalls.push(ceiling);
+      const bedX=b-1.68,bedZ=GZ+side*9.39;
+      box(2.05,.34,1.37,goldTrim,bedX,.17,bedZ,palace);
+      box(2.05,.19,1.35,saltWhite,bedX,.438,bedZ,palace);
+      box(1.40,.11,1.34,lam(roomColor[index]),bedX-.30,.58,bedZ,palace);
+      box(.47,.139,1.07,saltWhite,bedX+.71,.60,bedZ,palace);
+      box(.11,1.12,1.42,courtStone,bedX+1.06,.56,bedZ,palace);
+      solid(bedX,bedZ,2.08,1.39);
+      box(.48,.62,.56,courtStone,bedX+.69,.31,bedZ-side*.99,palace);
+      const starPoints=[];
+      for(let j=0;j<90;j++)starPoints.push(a+.20+(j*67%193)/193*(b-a-.39),3.72,roomZ-2.05+(j*101%181)/181*4.1);
+      const starDots=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(starPoints,3)),
+        new THREE.PointsMaterial({color:0xe9dcff,size:.071,transparent:true,opacity:.83,depthWrite:false}));
+      palace.add(starDots);
+      add({id:'stanza-'+roomNames[index].toLowerCase(),name:'La stanza di '+roomNames[index],
+        pos:[mid,1.05,partition+side*.78],radius:1.57,markerY:1.83,
+        open:()=>[h('h2',{},'La stanza di '+roomNames[index]),h('p',{},'Sopra il letto, il soffitto sembra un cielo stellato. La luce di Luminos filtra nella stanza.')]});
+    });
+    for(const x of [PX+1.47,PX+9.7])palaceWall(.25,3.83,4.65,x,1.915,GZ+side*8.66);
+  }
+  function inPalace(x,z){return x>hallStart && x<rearX && Math.abs(z-GZ)<hallHalf;}
 
   // --- il Giardino dell'Equilibrio: un'arena a cielo aperto, divisa in quattro ---
   const AX = LX + 39, AZ = -30;
@@ -2615,7 +2795,7 @@ export function buildWorld(scene, data, hooks) {
   }
 
   return {
-    objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers,
+    objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers, palaceGround, inPalace, palaceWalls,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
       grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 0, z: 7, yaw: Math.PI },
