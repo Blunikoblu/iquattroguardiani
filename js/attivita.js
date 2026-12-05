@@ -5,7 +5,7 @@
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
 import { h } from './util.js?v=202612052144';
-import { tideState, zoneOf } from './world.js?v=202612052205';
+import { tideState, zoneOf } from './world.js?v=202612052221';
 import { RUNE_CACCIA } from './rune.js?v=202612052144';
 import { drawRune } from './secrets.js?v=202612052144';
 import { testo } from './testi.js?v=202612052144';
