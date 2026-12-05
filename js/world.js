@@ -183,7 +183,7 @@ export function buildWorld(scene, data, hooks) {
   mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
   // La strada asseconda la costa: i punti [z, quota, x] governano terreno e movimento.
   const villageProfile = [
-    [17.7,0,0],[19.48,0,0],[20.3,0.28,0],[25.4,1.52,4.7],[29.1,2.77,6],
+    [17.7,0,0],[18.95,0,0],[19.48,0,0],[20.3,0.28,0],[25.4,1.52,4.7],[29.1,2.77,6],
     [33.7,4.13,1.8],[38.1,5.51,-4.75],[41.5,6.83,-5.7],
     [46.3,8.85,-2.5],[49.1,10.05,1.15],[51.8,11.25,0],[56.3,11.25,0]
   ];
@@ -203,7 +203,10 @@ export function buildWorld(scene, data, hooks) {
     return null;
   }
   function villageWaypoints(from, to) {
-    if (villageGround(from.x, from.z) == null || villageGround(to.x, to.z) == null) return [];
+    const connected = ({ x, z }) => villageGround(x, z) != null
+      || (Math.abs(x) < 11.6 && z >= 12.35 && z <= 19.13)
+      || (Math.abs(x) < 1.28 && z >= 0.32 && z < 12.35);
+    if (!connected(from) || !connected(to) || Math.max(from.z, to.z) <= 20.3) return [];
     const lower = Math.min(from.z, to.z), upper = Math.max(from.z, to.z);
     const points = villageProfile.filter(([z]) => z > lower + 0.18 && z < upper - 0.18)
       .map(([z, , x]) => ({ x, z }));
