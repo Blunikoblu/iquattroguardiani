@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612051933';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051933';
-import { h } from './util.js?v=202612051933';
-import { audio } from './audio.js?v=202612051933';
-import { Avatar, previewRenderer } from './avatars.js?v=202612051933';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051933';
-import { createDiario } from './diario.js?v=202612051933';
-import { createPowers } from './powers.js?v=202612051933';
-import { createAttivita } from './attivita.js?v=202612051933';
-import { createLuoghi } from './luoghi.js?v=202612051933';
-import { RUNE_CACCIA } from './rune.js?v=202612051933';
-import { testo } from './testi.js?v=202612051933';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612051933';
-import { createNet } from './net.js?v=202612051933';
-import { createUI } from './ui.js?v=202612051933';
+import { createFX } from './fx.js?v=202612051940';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051940';
+import { h } from './util.js?v=202612051940';
+import { audio } from './audio.js?v=202612051940';
+import { Avatar, previewRenderer } from './avatars.js?v=202612051940';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051940';
+import { createDiario } from './diario.js?v=202612051940';
+import { createPowers } from './powers.js?v=202612051940';
+import { createAttivita } from './attivita.js?v=202612051940';
+import { createLuoghi } from './luoghi.js?v=202612051940';
+import { RUNE_CACCIA } from './rune.js?v=202612051940';
+import { testo } from './testi.js?v=202612051940';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612051940';
+import { createNet } from './net.js?v=202612051940';
+import { createUI } from './ui.js?v=202612051940';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -105,8 +105,20 @@ const player = createPlayer(canvas, collider, {
   groundAt: (x, z) => attivita.groundAt(x, z),
   onFall: () => attivita.onFall(),
   onJump: () => audio.tone(520),
+  followGround: (x, z) => regionOf(x) === 'M' && world.villageGround(x, z) != null,
 });
-const routeTo = (x, z, then) => player.walkTo(x, z, then);
+function routeTo(x, z, then) {
+  const waypoints = regionOf(player.pos.x) === 'M' && regionOf(x) === 'M'
+    ? world.villageWaypoints(player.pos, { x, z }) : [];
+  function next() {
+    const point = waypoints.shift();
+    if (point) player.walkTo(point.x, point.z, () => {
+      if (Math.hypot(player.pos.x - point.x, player.pos.z - point.z) <= 0.2) next();
+    });
+    else player.walkTo(x, z, then);
+  }
+  next();
+}
 
 // ---------- Il mio personaggio ----------
 let myChoice = { nick: store.get('nick', ''), av: store.get('av', 'marco') };
@@ -296,6 +308,7 @@ function setView(v) {
 }
 $('cross').classList.toggle('third', viewMode === 'terza');
 const camTarget = new THREE.Vector3(), camWant = new THREE.Vector3();
+const cameraRay = new THREE.Raycaster();
 let camDist = 1, camFloor = 0;
 function updateCamera(dt, zona) {
   const p = player.pos, yaw = player.yaw;
@@ -315,7 +328,16 @@ function updateCamera(dt, zona) {
   const dist = inTunnel ? 2 : portrait ? 4.35 : 3.8;
   camTarget.set(p.x, camFloor + (riding ? 0.9 : 1.25), p.z);
   camWant.set(p.x + Math.sin(yaw) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, p.z + Math.cos(yaw) * Math.cos(pitch) * dist);
-  const f = inTunnel ? cameraClearance(camTarget, camWant, (x, y, z) => y < 2.22 && collider.open(x, z, 0.12)) : 1;
+  let f = inTunnel ? cameraClearance(camTarget, camWant, (x, y, z) => y < 2.22 && collider.open(x, z, 0.12)) : 1;
+  if (!riding && zona === 'marechiaro' && p.z > 18 && p.z < 57) {
+    const direction = cameraRay.ray.direction.subVectors(camWant, camTarget);
+    const length = direction.length();
+    cameraRay.ray.origin.copy(camTarget);
+    direction.normalize();
+    cameraRay.far = length;
+    const [barrier] = cameraRay.intersectObjects(world.villageCameraBlockers, false);
+    if (barrier) f = Math.max(0, (barrier.distance - 0.19) / length);
+  }
   camDist = Math.min(f, camDist + (f - camDist) * Math.min(1, dt * 10));
   if (camDist * dist < 0.66) { firstPerson(); return; }
   me.g.visible = true;

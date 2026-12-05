@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612051933';
-import { h, wrapText } from './util.js?v=202612051933';
-import { Avatar } from './avatars.js?v=202612051933';
-import { drawRune } from './secrets.js?v=202612051933';
+import { AVATARS } from './config.js?v=202612051940';
+import { h, wrapText } from './util.js?v=202612051940';
+import { Avatar } from './avatars.js?v=202612051940';
+import { drawRune } from './secrets.js?v=202612051940';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -183,7 +183,7 @@ export function buildWorld(scene, data, hooks) {
   mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
   // La strada asseconda la costa: i punti [z, quota, x] governano terreno e movimento.
   const villageProfile = [
-    [17.7,0,0],[20.3,0.28,0],[25.4,1.52,4.7],[29.1,2.77,6],
+    [17.7,0,0],[19.48,0,0],[20.3,0.28,0],[25.4,1.52,4.7],[29.1,2.77,6],
     [33.7,4.13,1.8],[38.1,5.51,-4.75],[41.5,6.83,-5.7],
     [46.3,8.85,-2.5],[49.1,10.05,1.15],[51.8,11.25,0],[56.3,11.25,0]
   ];
@@ -202,6 +202,14 @@ export function buildWorld(scene, data, hooks) {
     if (z >= 17.7 && z < 52.15 && Math.abs(x - villageLine(z, 2)) <= 2.13) return villageLine(z, 1);
     return null;
   }
+  function villageWaypoints(from, to) {
+    if (villageGround(from.x, from.z) == null || villageGround(to.x, to.z) == null) return [];
+    const lower = Math.min(from.z, to.z), upper = Math.max(from.z, to.z);
+    const points = villageProfile.filter(([z]) => z > lower + 0.18 && z < upper - 0.18)
+      .map(([z, , x]) => ({ x, z }));
+    return from.z > to.z ? points.reverse() : points;
+  }
+  const villageCameraBlockers = [];
   areas.push(
     { id: 'via-del-forno', x0: -11.9, x1: 1.8, z0: 16.35, z1: 19.48 },
     { id: 'piazzetta-alta', x0: -2.55, x1: 8.25, z0: 51.65, z1: 56.15 }
@@ -240,6 +248,7 @@ export function buildWorld(scene, data, hooks) {
   streetTex.anisotropy = 4;
   const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.035, roughness: 0.91 });
   streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
+  const retainingStone = new THREE.MeshStandardMaterial({ map: streetTex, color: 0xb5a490, side: THREE.DoubleSide, roughness: 0.94 });
   for (let i = 1; i < villageProfile.length - 1; i++) {
     const [z0, y0, x0] = villageProfile[i - 1], [z1,y1,x1] = villageProfile[i];
     streetSlab('Salita di Marechiaro', x0 - 2.13, x0 + 2.13, z0, z1, y0 + 0.009, y1 + 0.009, x1 - x0);
@@ -252,8 +261,7 @@ export function buildWorld(scene, data, hooks) {
       ], 3));
       wall.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,(z1-z0)*0.4,0,0,0.55,(z1-z0)*0.4,0.55],2));
       wall.computeVertexNormals();
-      mesh(wall, new THREE.MeshStandardMaterial({ map: streetTex, color: 0xb5a490, side: THREE.DoubleSide, roughness: 0.94 }),
-        0, 0, 0, gM);
+      villageCameraBlockers.push(mesh(wall, retainingStone, 0, 0, 0, gM));
     }
   }
   streetSlab('Piazzetta della casa di Marco', -2.55, 8.25, 51.8, 56.15, 11.257, 11.257);
@@ -294,6 +302,7 @@ export function buildWorld(scene, data, hooks) {
     coast.computeVertexNormals();
     const ground = mesh(coast, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96 }), 0, 0, 0, gM);
     ground.userData.ground = true;
+    villageCameraBlockers.push(ground);
     const cliffs = new THREE.IcosahedronGeometry(1, 1);
     const coastalRock = new THREE.MeshStandardMaterial({ color: 0x8f8475, roughness: 0.86, flatShading: true });
     for (let i = 0; i < 14; i++) {
@@ -359,7 +368,7 @@ export function buildWorld(scene, data, hooks) {
   }
   // Casa bianca in cima alla salita, con le persiane verdi accostate.
   const upperX = 5.6, upperZ = 56.0, upperBase = villageLine(56, 1);
-  box(4.5, 3.9, 3.2, white, upperX, upperBase + 1.95, upperZ, gM);
+  villageCameraBlockers.push(box(4.5, 3.9, 3.2, white, upperX, upperBase + 1.95, upperZ, gM));
   box(4.72, 0.19, 3.47, roof, upperX, upperBase + 3.96, upperZ, gM);
   box(0.92, 1.99, 0.09, lam(0x574234), upperX, upperBase + 1.0, upperZ - 1.63, gM);
   for (const side of [-1, 1]) {
@@ -1750,7 +1759,7 @@ export function buildWorld(scene, data, hooks) {
   }
 
   return {
-    objects, solids, animated, areas, villageStreets, villageGround,
+    objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
       grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
