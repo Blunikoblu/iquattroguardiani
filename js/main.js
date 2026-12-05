@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612052216';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052216';
-import { h } from './util.js?v=202612052216';
-import { audio } from './audio.js?v=202612052216';
-import { Avatar, previewRenderer } from './avatars.js?v=202612052229';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052229';
-import { createDiario } from './diario.js?v=202612052216';
-import { createPowers } from './powers.js?v=202612052216';
-import { createAttivita } from './attivita.js?v=202612052229';
-import { createLuoghi } from './luoghi.js?v=202612052216';
-import { RUNE_CACCIA } from './rune.js?v=202612052216';
-import { testo } from './testi.js?v=202612052216';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052216';
-import { createNet } from './net.js?v=202612052216';
-import { createUI } from './ui.js?v=202612052216';
+import { createFX } from './fx.js?v=202612052228';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052228';
+import { h } from './util.js?v=202612052228';
+import { audio } from './audio.js?v=202612052228';
+import { Avatar, previewRenderer } from './avatars.js?v=202612052228';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052239';
+import { createDiario } from './diario.js?v=202612052228';
+import { createPowers } from './powers.js?v=202612052228';
+import { createAttivita } from './attivita.js?v=202612052239';
+import { createLuoghi } from './luoghi.js?v=202612052228';
+import { RUNE_CACCIA } from './rune.js?v=202612052228';
+import { testo } from './testi.js?v=202612052228';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052228';
+import { createNet } from './net.js?v=202612052228';
+import { createUI } from './ui.js?v=202612052228';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -58,6 +58,7 @@ const hooks = {
   openPanel: (nodes, label) => ui.openPanel(nodes, { label }),
   becomeGuardian: id => { ui.closePanel(); setGuardian(id); },
   takeStone: id => takeStone(id),
+  closePanel: () => ui.closePanel(),
   hasStone: () => secrets.hasBadge('pietra'),
   travel: where => travel(where),
   race: () => attivita.raceUse(),
@@ -340,13 +341,14 @@ function updateCamera(dt, zona) {
   if (zona === 'grotta' && p.z >= 18 && camWant.z < 17.93) {
     f = Math.min(f, (camTarget.z - 17.93) / (camTarget.z - camWant.z));
   }
-  if (!riding && zona === 'marechiaro' && p.z > 18 && p.z < 57) {
+  const cameraWalls=world.inPalace(p.x,p.z) ? world.palaceWalls : zona==='marechiaro' && p.z>18 && p.z<57 ? world.villageCameraBlockers : null;
+  if (!riding && cameraWalls) {
     const direction = cameraRay.ray.direction.subVectors(camWant, camTarget);
     const length = direction.length();
     cameraRay.ray.origin.copy(camTarget);
     direction.normalize();
     cameraRay.far = length;
-    const [barrier] = cameraRay.intersectObjects(world.villageCameraBlockers, false);
+    const [barrier] = cameraRay.intersectObjects(cameraWalls, false);
     if (barrier) f = Math.max(0, (barrier.distance - 0.19) / length);
   }
   camDist = Math.min(f, camDist + (f - camDist) * Math.min(1, dt * 10));

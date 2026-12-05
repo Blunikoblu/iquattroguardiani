@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612052216';
-import { tideState, zoneOf } from './world.js?v=202612052229';
-import { RUNE_CACCIA } from './rune.js?v=202612052216';
-import { drawRune } from './secrets.js?v=202612052216';
-import { testo } from './testi.js?v=202612052216';
-import { AVATARS } from './config.js?v=202612052216';
+import { h } from './util.js?v=202612052228';
+import { tideState, zoneOf } from './world.js?v=202612052239';
+import { RUNE_CACCIA } from './rune.js?v=202612052228';
+import { drawRune } from './secrets.js?v=202612052228';
+import { testo } from './testi.js?v=202612052228';
+import { AVATARS } from './config.js?v=202612052228';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -482,6 +482,8 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   function platH(p, t) { return p.h + (p.bob ? Math.sin(t * 1.1 + p.z) * 0.22 : 0); }
   let tNow = 0;
   function groundAt(x, z) {
+    const palaceFloor=world.palaceGround(x,z);
+    if(palaceFloor!=null)return palaceFloor;
     if (x < 100) return world.villageGround(x, z) ?? 0;
     if (x < 386 || x > 413 || z > -6.2) return 0; // fuori dal percorso: terreno piano
     for (const p of plat) if (Math.hypot(x - p.x, z - p.z) <= p.r + 0.05) return platH(p, tNow);
