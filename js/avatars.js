@@ -160,6 +160,7 @@ function kid(c, r, o) {
   const shoulder = 0.17 * s * bw, sleeveRadius = (o.big ? 0.060 : 0.049) * s;
   r.arms = [-1, 1].map(side => arm(r.body, side * shoulder, 0.36 * s, 0.156 * s, 0.149 * s, sleeveRadius, sleeve, skin, o.short));
   r.stone = part(ico(0.05 * s, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }), 0, -0.178 * s, -0.046 * s, r.arms[1].lower);
+  r.stone.visible = false;
   r.legs = [-1, 1].map(side => leg(r.g, side * 0.086 * s, r.hip, 0.252 * s, 0.249 * s, 0.066 * s, pants, skin, shoe, sole, o.shorts));
   if (o.cargo) r.legs.forEach(({ upper }, i) => part(box(0.03, 0.09 * s, 0.07 * s), std(shade(o.pants, 0.85)), (i ? 1 : -1) * 0.07 * s, -0.17 * s, 0, upper));
 }

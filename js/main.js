@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612052118';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052118';
-import { h } from './util.js?v=202612052118';
-import { audio } from './audio.js?v=202612052118';
-import { Avatar, previewRenderer } from './avatars.js?v=202612052118';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052127';
-import { createDiario } from './diario.js?v=202612052118';
-import { createPowers } from './powers.js?v=202612052118';
-import { createAttivita } from './attivita.js?v=202612052127';
-import { createLuoghi } from './luoghi.js?v=202612052118';
-import { RUNE_CACCIA } from './rune.js?v=202612052118';
-import { testo } from './testi.js?v=202612052118';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052118';
-import { createNet } from './net.js?v=202612052118';
-import { createUI } from './ui.js?v=202612052118';
+import { createFX } from './fx.js?v=202612052134';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052134';
+import { h } from './util.js?v=202612052134';
+import { audio } from './audio.js?v=202612052134';
+import { Avatar, previewRenderer } from './avatars.js?v=202612052134';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052134';
+import { createDiario } from './diario.js?v=202612052134';
+import { createPowers } from './powers.js?v=202612052134';
+import { createAttivita } from './attivita.js?v=202612052134';
+import { createLuoghi } from './luoghi.js?v=202612052134';
+import { RUNE_CACCIA } from './rune.js?v=202612052134';
+import { testo } from './testi.js?v=202612052134';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052134';
+import { createNet } from './net.js?v=202612052134';
+import { createUI } from './ui.js?v=202612052134';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -123,23 +123,30 @@ function routeTo(x, z, then) {
 // ---------- Il mio personaggio ----------
 let myChoice = { nick: store.get('nick', ''), av: store.get('av', 'marco') };
 if (!AVATARS.some(a => a.id === myChoice.av)) myChoice.av = 'marco';
+const priorStones = store.get('pietreRaccolte', null);
+const collectedStones = new Set((priorStones ?? (secrets.hasBadge('pietra') ? myChoice.av : '')).split(',').filter(id=>AVATARS.some(a=>a.id===id)));
+if (priorStones == null && collectedStones.size) store.set('pietreRaccolte', [...collectedStones].join(','));
+const hasCurrentStone = () => collectedStones.has(myChoice.av);
 const colOf = id => AVATARS.find(a => a.id === id)?.col || '#f5c56b';
 let me = null;
 function buildMe() {
   if (me) { scene.remove(me.g); me.dispose(); }
-  me = new Avatar(myChoice.av, colOf(myChoice.av), null); scene.add(me.g); fx.cast(me.g);
+  me = new Avatar(myChoice.av, colOf(myChoice.av), null);
+  me.stone.visible = hasCurrentStone();
+  scene.add(me.g); fx.cast(me.g);
 }
 buildMe();
 function setGuardian(id) {
   myChoice.av = id; store.set('av', id); buildMe(); me.play('party'); paintPower?.();
-  net.updateMe({ av: id });
-  ui.toast(`Adesso sei ${AVATARS.find(a => a.id === id).nome}. ${testo('potere-' + id)}`);
+  net.updateMe({ av: id, stone: hasCurrentStone() });
+  ui.toast(`Adesso sei ${AVATARS.find(a => a.id === id).nome}. ${hasCurrentStone() ? testo('potere-' + id) : 'Trova la sua pietra nella Grotta dei Sussurri.'}`);
 }
 
 // ---------- Altri visitatori ----------
 const others = new Map(); // id -> { meta, av, x, z, r, has, seen, metT }
 function addOther(id, meta) {
   const av = new Avatar(meta.av, meta.col, meta.nick);
+  av.stone.visible = meta.stone;
   av.g.visible = false; scene.add(av.g); fx.cast(av.g);
   others.set(id, { meta, av, x: 0, z: 0, r: 0, has: false, seen: performance.now(), metT: -1e9 });
 }
@@ -163,7 +170,7 @@ const net = createNet({
       const vis = o.av.g.visible, pos = o.av.g.position.clone(), rot = o.av.g.rotation.y, keep = { x: o.x, y: o.y, z: o.z, r: o.r, pose: o.pose, has: o.has, seen: o.seen, metT: o.metT };
       removeOther(id); addOther(id, meta);
       const n = others.get(id); Object.assign(n, keep); n.av.g.position.copy(pos); n.av.g.rotation.y = rot; n.av.g.visible = vis;
-    } else { if (o.meta.nick !== meta.nick) o.av.setNick(meta.nick); o.meta = meta; }
+    } else { if (o.meta.nick !== meta.nick) o.av.setNick(meta.nick); o.av.stone.visible = meta.stone; o.meta = meta; }
   },
   onPeerLeave: (id, meta, silent) => { removeOther(id); if (!silent && entered) { ui.toast(`${meta.nick} è tornato a Marechiaro`, 'leave'); audio.leave(); } },
   onPos: (id, x, z, r, y, pose) => {
@@ -173,7 +180,7 @@ const net = createNet({
   },
   onAct: (id, k, d) => {
     const o = others.get(id); if (!o) return;
-    if (k === 'pw') { const quiet = safety.hideAll || safety.hidden.has(id); powers.remote(d.g, o.x, o.y || 0, o.z, d.s, id, quiet); return; }
+    if (k === 'pw') { if (!o.meta.stone || o.meta.av !== d.g) return; const quiet = safety.hideAll || safety.hidden.has(id); powers.remote(d.g, o.x, o.y || 0, o.z, d.s, id, quiet); return; }
     if ((safety.mute || safety.hidden.has(id)) && (k === 'gara' && d.c === 'call')) return;
     attivita.onAct(id, k, d, o);
   },
@@ -374,8 +381,11 @@ function takeStone(id) {
   const guardian = AVATARS.find(a => a.id === id);
   if (!guardian) return;
   ui.closePanel();
+  collectedStones.add(id);
+  store.set('pietreRaccolte', [...collectedStones].join(','));
   const firstStone = secrets.badge('pietra');
   if (myChoice.av !== id) setGuardian(id);
+  else { me.stone.visible = true; paintPower(); net.updateMe({ stone: true }); }
   me.play('party');
   audio.light();
   world.footRing(player.pos.x, player.pos.z, guardian.col);
@@ -577,8 +587,8 @@ $('secretsBtn').onclick = openTaccuino;
 
 // ---------- La pietra (potere) e il salto ----------
 const powerBtn = $('powerBtn'), jumpBtn = $('jumpBtn');
-function usePower() { if (!entered || riding || ui.panelOpen) return; audio.unlock(); me.play('hop'); powers.use(myChoice.av, player.pos, player.y, (g, s) => net.act('pw', s ? { g, s } : { g })); }
-function paintPower() { const a = AVATARS.find(x => x.id === myChoice.av); powerBtn.style.setProperty('--c', a.col); powerBtn.setAttribute('aria-label', `Usa la pietra ${a.pietra}: ${a.dono}`); powerBtn.title = `${a.dono} (F)`; }
+function usePower() { if (!entered || riding || ui.panelOpen) return; if (!hasCurrentStone()) { ui.toast('Prima raccogli la pietra di questo Guardiano nella Grotta dei Sussurri.'); return; } audio.unlock(); me.play('hop'); powers.use(myChoice.av, player.pos, player.y, (g, s) => net.act('pw', s ? { g, s } : { g })); }
+function paintPower() { powerBtn.hidden = !hasCurrentStone(); const a = AVATARS.find(x => x.id === myChoice.av); powerBtn.style.setProperty('--c', a.col); powerBtn.setAttribute('aria-label', `Usa la pietra ${a.pietra}: ${a.dono}`); powerBtn.title = `${a.dono} (F)`; }
 powerBtn.onclick = usePower;
 jumpBtn.onclick = () => { if (entered && !ui.panelOpen) player.jump(); };
 if (isTouch) jumpBtn.hidden = false;
@@ -763,14 +773,14 @@ await flyover();
 entered = true;
 document.body.classList.add('in-game'); paintRegion(myZone);
 diaryReady = true;
-$('secretsBtn').hidden = false; powerBtn.hidden = false;
+$('secretsBtn').hidden = false; paintPower();
 attivita.mute = safety.mute;
 secrets.setDove(ZONES[myZone]?.nome || ''); secrets.luogo(myZone);
 refreshViaggio(); tutorial.refresh();
 // arrivo dal QR code stampato nel libro: un piccolo benvenuto e un distintivo (nessun dato raccolto)
 if (new URLSearchParams(location.search).get('da') === 'libro') setTimeout(() => { secrets.badge('lettore'); ui.toast('📖 Benvenuto dal libro! Le pagine continuano qui.'); }, 2500);
 audio.unlock();
-net.start({ nick: choice.nick, av: choice.av, zona: myZone });
+net.start({ nick: choice.nick, av: choice.av, zona: myZone, stone: hasCurrentStone() });
 ui.toast(`Benvenuto a Marechiaro, ${choice.nick}. Il rombo dorato indica che puoi interagire. La barca di Marco è legata al molo.`);
 setTimeout(() => { $('help').style.opacity = 0; }, 14000);
 

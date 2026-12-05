@@ -1,7 +1,7 @@
 // Interfaccia: intro, HUD, pannelli, notifiche, impostazioni, modalità elenco.
 // Tutto il testo variabile passa da textContent (tramite h()).
-import { AVATARS, EMOTES, FRASI, nomeCasuale, isNome } from './config.js?v=202612052118';
-import { h } from './util.js?v=202612052118';
+import { AVATARS, EMOTES, FRASI, nomeCasuale, isNome } from './config.js?v=202612052134';
+import { h } from './util.js?v=202612052134';
 
 const $ = id => document.getElementById(id);
 

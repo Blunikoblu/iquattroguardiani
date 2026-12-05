@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612052118';
-import { h, wrapText } from './util.js?v=202612052118';
-import { Avatar } from './avatars.js?v=202612052118';
-import { drawRune } from './secrets.js?v=202612052118';
+import { AVATARS } from './config.js?v=202612052134';
+import { h, wrapText } from './util.js?v=202612052134';
+import { Avatar } from './avatars.js?v=202612052134';
+import { drawRune } from './secrets.js?v=202612052134';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -234,7 +234,7 @@ export function buildWorld(scene, data, hooks) {
     if (z >= 51.8 && z <= 58.2 && x >= -2.55 && x <= 10.65) return terraceY;
     if (z >= 17.7 && z < 52.15 && Math.abs(x - villageLine(z, 2)) <= 2.13) return villageLine(z, 1);
     const lane = villageLanes.find(l=>Math.abs(l.z-z)<=0.86 && x>=l.left && x<=l.right);
-    return lane ? lane.height(x) : null;
+    return lane ? lane.height(x,z) : null;
   }
   function villageWaypoints(from, to) {
     const connected = ({ x, z }) => villageGround(x, z) != null
@@ -506,8 +506,13 @@ export function buildWorld(scene, data, hooks) {
       const zz = rowZ + Math.sin(x * 0.42 + i * 1.3) * 1.25;
       if (Math.abs(x - villageLine(zz, 2)) < (i === 0 ? 13 : i >= 7 ? 12 : 6.7)) continue;
       const w = srnd(3.3, 4.65), hh = srnd(3.8, 6.4), d = 3.4;
-      const yy = coastHeight(x, zz) - 0.6;
-      box(w, 1.65, d, retainingStone, x, yy - 0.792, zz, gM);
+      if (x + w/2 > -12.65 && x - w/2 < -4.55 && zz - d/2 < 25.85) continue;
+      const yy = Math.max(0.18,coastHeight(x, zz) - 0.44);
+      const base = Math.max(1.75, yy - coastHeight(x,zz - d/2-0.8) + 0.8);
+      box(w,base,d,retainingStone,x,yy-base/2+0.025,zz,gM);
+      const doorstep = zz-d/2-0.63;
+      box(w-0.32,Math.max(0.26,yy+0.20-Math.max(-0.2,coastHeight(x,doorstep))),1.3,retainingStone,
+        x,yy-Math.max(0.26,yy+0.20-Math.max(-0.2,coastHeight(x,doorstep)))/2,doorstep,gM);
       const facade = box(w, hh, d, facades[(i * 3 + Math.abs(Math.round(x))) % facades.length], x, yy + hh / 2, zz, gM);
       if (Math.abs(x - villageLine(zz, 2)) < 10) villageCameraBlockers.push(facade);
       houses.push({ x, w, hh, yy, zz, d, row:i });
@@ -542,39 +547,45 @@ export function buildWorld(scene, data, hooks) {
     }
   }
   // Vicoli lastricati: le traverse si aprono nei muretti e servono le file di case.
-  const laneMat = new THREE.MeshStandardMaterial({map:streetTex,bumpMap:streetTex,bumpScale:0.037,
-    color:0xcaad88,roughness:0.94,side:THREE.DoubleSide});
+  const laneMat = streetMaterial;
+  const terrainRay = new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,46);
+  function slopeSkin(x,z){
+    terrainRay.ray.origin.set(x,34,z);
+    return terrainRay.intersectObjects(villageTerrain,false)[0]?.point.y ?? coastHeight(x,z);
+  }
   for(const [index,z] of junctions.entries()){
     const row=index+2, served=houses.filter(house=>house.row===row);
     if(!served.length) continue;
     const center=villageLine(z,2),left=Math.min(center-3,...served.map(house=>house.x-0.7));
     const right=Math.max(center+3,...served.map(house=>house.x+0.7));
-    const span=right-left;
-    function height(x){
-      const onMain=Math.abs(x-center);
-      const natural=Math.max(coastHeight(x,z-0.93),coastHeight(x,z+0.93))+0.12;
-      return THREE.MathUtils.lerp(villageLine(z,1),natural,THREE.MathUtils.smoothstep(onMain,1.88,3.8));
+    const span=right-left,n=Math.ceil(span/.32),m=5;
+    const geo=new THREE.PlaneGeometry(span,1.72,n,m).rotateX(-Math.PI/2).translate((left+right)/2,0,z);
+    const p=geo.attributes.position,uv=geo.attributes.uv;
+    for(let i=0;i<p.count;i++){
+      const px=p.getX(i),pz=p.getZ(i),offset=Math.abs(px-villageLine(pz,2));
+      const y=THREE.MathUtils.lerp(villageLine(pz,1),slopeSkin(px,pz),THREE.MathUtils.smoothstep(offset,1.8,2.95));
+      p.setY(i,y+0.026); uv.setXY(i,px*.21,pz*.21);
+    }
+    function height(x,pz){
+      const ix=THREE.MathUtils.clamp((x-left)/span*n,0,n-.0001), iz=THREE.MathUtils.clamp((pz-z+.86)/1.72*m,0,m-.0001);
+      const c=Math.floor(ix),r=Math.floor(iz),a=(n+1)*r+c,u=ix-c,v=iz-r;
+      const y0=p.getY(a),y1=p.getY(a+1),y2=p.getY(a+n+1),y3=p.getY(a+n+2);
+      return (u+v<=1 ? y0+u*(y1-y0)+v*(y2-y0) : y3+(1-u)*(y2-y3)+(1-v)*(y1-y3))-0.026;
     }
     villageLanes.push({left,right,z,height});
     areas.push({id:'vicolo-'+row,x0:left,x1:right,z0:z-0.86,z1:z+0.86});
-    const geo=new THREE.PlaneGeometry(span,1.72,Math.ceil(span/0.32),1).rotateX(-Math.PI/2).translate((left+right)/2,0,z);
-    const p=geo.attributes.position,uv=geo.attributes.uv;
-    for(let i=0;i<p.count;i++){
-      const px=p.getX(i);
-      p.setY(i,height(px)+0.014); uv.setXY(i,px*.23,p.getZ(i)*.23);
-    }
     geo.computeVertexNormals();
     const lane=mesh(geo,laneMat,0,0,0,gM);
     lane.name='Vicolo lastricato di Marechiaro';
     lane.userData.ground=true; villageStreets.push(lane);
     for(const home of served){
-      const end=home.zz-home.d/2;
-      if(end<=z+0.25) continue;
-      const path=mesh(new THREE.PlaneGeometry(0.78,end-z).rotateX(-Math.PI/2),laneMat,home.x,0,(z+end)/2,gM);
-      const deck=path.geometry.attributes.position;
+      const end=home.zz-home.d/2-.23,start=z+.73;
+      if(end<=start+.13) continue;
+      const path=mesh(new THREE.PlaneGeometry(0.78,end-start,2,Math.ceil((end-start)/.23)).rotateX(-Math.PI/2),laneMat,home.x,0,(start+end)/2,gM);
+      const deck=path.geometry.attributes.position, uv=path.geometry.attributes.uv;
       for(let i=0;i<deck.count;i++){
-        const t=deck.getZ(i)/(end-z)+0.5;
-        deck.setY(i,THREE.MathUtils.lerp(height(home.x)+0.025,Math.max(home.yy,coastHeight(home.x,end))+0.038,t));
+        const px=home.x+deck.getX(i),pz=path.position.z+deck.getZ(i);
+        deck.setY(i,slopeSkin(px,pz)+.036);uv.setXY(i,px*.21,pz*.21);
       }
       path.geometry.computeVertexNormals();
       path.name='Accesso alla porta di una casa';
@@ -736,7 +747,7 @@ export function buildWorld(scene, data, hooks) {
         balconyBlooms.push([px+Math.cos(a)*0.17,y+0.40+i%4*0.055,pz+Math.sin(a)*0.17,i%4]);
       }
     }
-    for (const [a,b] of [[-2.48,-1.76],[7.95,10.58]]) {
+    for (const [a,b] of [[-2.48,-1.76],[1.69,10.58]]) {
       box(b-a,0.58,0.36,retainingStone,(a+b)/2,y+0.29,51.92,gM);
       solid((a+b)/2,51.92,b-a,0.36);
     }
@@ -904,8 +915,8 @@ export function buildWorld(scene, data, hooks) {
       ]);
       mesh(new THREE.TubeGeometry(tailLine, 13, 0.028, 6, false), m2, 0, 0, 0, g);
       cats.push({ b, s: srnd(0, 6) }); return g; };
-    cat(-4.1, 0, 13.15, 0.4, 0xd8893a, 0xb86a2a); cat(10.27,0.008,17.22,2.2,0x35353a,0x212125).name = 'Gatto nero sulla banchina'; cat(-11.48,0.008,15.10,-1,0xeeeae2,0x9a9590);
-    solidR(-4.1, 13.15, 0.3); solidR(-11.48,15.10,0.26); solidR(10.27,17.22,0.25);
+    cat(-4.1, 0, 13.15, 0.4, 0xd8893a, 0xb86a2a); cat(10.27,0.008,17.22,2.2,0x35353a,0x212125).name = 'Gatto nero sulla banchina'; cat(-9.25,0.008,13.50,-1,0xeeeae2,0x9a9590).name = 'Gatto bianco sulla banchina';
+    solidR(-4.1, 13.15, 0.3); solidR(-9.25,13.50,0.26); solidR(10.27,17.22,0.25);
     animated.push(t => { if (!gM.visible) return; for (const c of cats) c.b.scale.y = 0.13 + Math.sin(t * 1.4 + c.s) * 0.008; });
     // vele al largo
     const sails = [];
