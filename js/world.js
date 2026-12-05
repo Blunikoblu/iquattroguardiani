@@ -484,7 +484,9 @@ export function buildWorld(scene, data, hooks) {
   // scogliera esterna, con l'apertura bassa e nera
   const cliff = lam(0x7a7066), cliffDark = lam(0x655c52);
   box(38.6, 26, 10, cliff, GX - 20.7, 12, 10, gG); box(38.6, 26, 10, cliff, GX + 20.7, 12, 10, gG); box(2.8, 22.6, 10, cliff, GX, 13.7, 10, gG); // la parete, con l'apertura bassa
-  box(24, 3, 8, cliffDark, GX, -1, 19, gG); // lo scoglio dell'approdo
+  const landingRock = box(24, 3, 8, cliffDark, GX, -1.5, 19, gG);
+  landingRock.name = 'Piano calpestabile dell’approdo';
+  landingRock.userData.ground = true;
   for (let i = 0; i < 18; i++) { const r = mesh(new THREE.DodecahedronGeometry(srnd(0.8, 2), 0), cliffDark, GX + srnd(-12, 12), srnd(-0.3, 0.6), 22.5 + srnd(0, 3), gG); r.scale.y = 0.6; }
   // I banchi di roccia seguono la costa e lasciano libero il varco.
   const rockGeometry = new THREE.DodecahedronGeometry(1, 0);

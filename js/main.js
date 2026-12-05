@@ -5,10 +5,10 @@ import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051856';
 import { h } from './util.js?v=202612051856';
 import { audio } from './audio.js?v=202612051856';
 import { Avatar, previewRenderer } from './avatars.js?v=202612051856';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051903';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051912';
 import { createDiario } from './diario.js?v=202612051856';
 import { createPowers } from './powers.js?v=202612051856';
-import { createAttivita } from './attivita.js?v=202612051903';
+import { createAttivita } from './attivita.js?v=202612051912';
 import { createLuoghi } from './luoghi.js?v=202612051856';
 import { RUNE_CACCIA } from './rune.js?v=202612051856';
 import { testo } from './testi.js?v=202612051856';
@@ -391,20 +391,32 @@ function rideStep(dt, time) {
   r.b.g.position.set(ridePosition.x, -0.3 + Math.sin(time * 2) * 0.06, ridePosition.z);
   r.b.g.rotation.set(Math.sin(time * 1.1) * 0.018, yaw, Math.sin(time * 1.6) * 0.05, 'YXZ');
   player.teleport(ridePosition.x, ridePosition.z, yaw); player.look(yaw, -0.15);
-  // i delfini, accanto alla barca
+  // Il branco raggiunge subito la fiancata al largo, con salti sfalsati.
   world.dolphins.forEach((d, i) => {
-    const ph = (time * 0.9 + i * 0.6) % 2.4, j = ph < 1.2 ? Math.sin(ph / 1.2 * Math.PI) : -1;
-    d.visible = k > 0.25 && k < 0.85;
-    d.position.set(ridePosition.x + Math.cos(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.sin(yaw) * (i * 1.4 - 1), -0.5 + j * 1.3, ridePosition.z - Math.sin(yaw) * (2.4 + i * 0.8) * (i % 2 ? 1 : -1) - Math.cos(yaw) * (i * 1.4 - 1));
-    d.rotation.set(-Math.cos(ph / 1.2 * Math.PI) * 0.9, yaw, 0);
+    const elapsed = r.t - i * 0.31;
+    const phase = (elapsed % 2.45) / 0.88;
+    d.visible = elapsed >= 0 && phase < 1 && k < 0.94;
+    if (!d.visible) return;
+    const side = i < 2 || k < 0.22 ? 1 : -1;
+    const lateral = side * (1.85 + (i % 2) * 0.75 + phase * 0.48);
+    const ahead = 2.55 + (i % 2) * 2.2 + phase * 1.65;
+    d.position.set(
+      ridePosition.x + rideTangent.x * ahead - rideTangent.z * lateral,
+      -0.47 + Math.sin(phase * Math.PI) * 1.38,
+      ridePosition.z + rideTangent.z * ahead + rideTangent.x * lateral);
+    d.rotation.set(-Math.cos(phase * Math.PI) * 0.95, yaw, 0);
   });
-  if (k > 0.45 && !r.dol) { r.dol = true; secrets.discover('delfini', tmp.set(ridePosition.x, 1, ridePosition.z)); ui.toast('«Tursiopi», dice Giulia. Luca chiude gli occhi e sorride: «Sono felici. Dicono che oggi è un giorno speciale.»'); }
+  if (r.t > 1.05 && !r.dol) {
+    r.dol = true;
+    secrets.discover('delfini', tmp.set(ridePosition.x, 1, ridePosition.z));
+    ui.toast('«Tursiopi», dice Giulia. Luca chiude gli occhi e sorride: «Sono felici. Dicono che oggi è un giorno speciale.»');
+  }
   if (k >= 1 && !r.done) {
     r.done = true;
     fadeTo(() => {
       world.dolphins.forEach(d => { d.visible = false; });
       r.b.riding = false; r.b.g.position.set(2.75, -0.3, 3.2); r.b.g.rotation.set(0, 0, 0);
-      r.b.g.rotation.set(0, 0, 0); riding = null;
+      riding = null;
       const q = world.points.grotta; player.teleport(q.x, q.z, q.yaw);
       ui.toast('Doppiato il promontorio, la Grotta dei Sussurri compare alla base della scogliera: un\'apertura bassa e nera nella roccia.');
     }, '#e8f4ff');
