@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612051927';
-import { h, wrapText } from './util.js?v=202612051927';
-import { Avatar } from './avatars.js?v=202612051927';
-import { drawRune } from './secrets.js?v=202612051927';
+import { AVATARS } from './config.js?v=202612051933';
+import { h, wrapText } from './util.js?v=202612051933';
+import { Avatar } from './avatars.js?v=202612051933';
+import { drawRune } from './secrets.js?v=202612051933';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -181,30 +181,42 @@ export function buildWorld(scene, data, hooks) {
   });
   quayTex.wrapS = quayTex.wrapT = THREE.RepeatWrapping; quayTex.repeat.set(10, 3);
   mesh(new THREE.BoxGeometry(80, 1.2, 9), new THREE.MeshLambertMaterial({ map: quayTex }), 0, -0.6, 15, gM);
-  // Quote del borgo: carreggiata, collisioni e movimento usano lo stesso profilo.
-  const villageProfile = [[17.7,0],[20.1,0],[29,3.55],[31,3.55],[40.6,7.44],[42.7,7.44],[51.8,11.25],[57.5,11.25]];
+  // La strada asseconda la costa: i punti [z, quota, x] governano terreno e movimento.
+  const villageProfile = [
+    [17.7,0,0],[20.3,0.28,0],[25.4,1.52,4.7],[29.1,2.77,6],
+    [33.7,4.13,1.8],[38.1,5.51,-4.75],[41.5,6.83,-5.7],
+    [46.3,8.85,-2.5],[49.1,10.05,1.15],[51.8,11.25,0],[56.3,11.25,0]
+  ];
   const villageStreets = [];
-  function villageGround(z) {
+  function villageLine(z, axis) {
     for (let i = 1; i < villageProfile.length; i++) {
-      const [end, high] = villageProfile[i];
-      if (z > end) continue;
-      const [start, low] = villageProfile[i - 1];
-      return THREE.MathUtils.lerp(low, high, THREE.MathUtils.clamp((z - start) / (end - start), 0, 1));
+      const current = villageProfile[i], previous = villageProfile[i - 1];
+      if (z > current[0]) continue;
+      return THREE.MathUtils.lerp(previous[axis], current[axis],
+        THREE.MathUtils.clamp((z - previous[0]) / (current[0] - previous[0]), 0, 1));
     }
-    return villageProfile[villageProfile.length - 1][1];
+    return villageProfile[villageProfile.length - 1][axis];
+  }
+  function villageGround(x, z) {
+    if (z >= 51.8 && z <= 56.15 && x >= -2.55 && x <= 8.25) return 11.25;
+    if (z >= 17.7 && z < 52.15 && Math.abs(x - villageLine(z, 2)) <= 2.13) return villageLine(z, 1);
+    return null;
   }
   areas.push(
     { id: 'via-del-forno', x0: -11.9, x1: 1.8, z0: 16.35, z1: 19.48 },
-    { id: 'via-della-collina', x0: -2.13, x1: 2.13, z0: 17.65, z1: 53.0 },
-    { id: 'piazzetta-alta', x0: -2.55, x1: 8.25, z0: 51.8, z1: 56.15 }
+    { id: 'piazzetta-alta', x0: -2.55, x1: 8.25, z0: 51.65, z1: 56.15 }
   );
-  function streetSlab(name, x0, x1, z0, z1, y0, y1) {
+  for (let z = 18.0; z <= 52.2; z += 0.34) {
+    const x = villageLine(z, 2);
+    areas.push({ id: 'salita-della-costa', x0: x - 1.78, x1: x + 1.78, z0: z - 0.64, z1: z + 0.64 });
+  }
+  function streetSlab(name, x0, x1, z0, z1, y0, y1, endX = 0) {
     const geometry = new THREE.BufferGeometry().setIndex([0,2,1,1,2,3]);
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-      x0,y0,z0, x1,y0,z0, x0,y1,z1, x1,y1,z1,
+      x0,y0,z0, x1,y0,z0, x0 + endX,y1,z1, x1 + endX,y1,z1,
     ], 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
-      x0 * 0.21,z0 * 0.21, x1 * 0.21,z0 * 0.21, x0 * 0.21,z1 * 0.21, x1 * 0.21,z1 * 0.21,
+      x0 * 0.21,z0 * 0.21, x1 * 0.21,z0 * 0.21, (x0 + endX) * 0.21,z1 * 0.21, (x1 + endX) * 0.21,z1 * 0.21,
     ], 2));
     geometry.computeVertexNormals();
     const road = mesh(geometry, streetMaterial, 0, 0, 0, gM);
@@ -229,30 +241,67 @@ export function buildWorld(scene, data, hooks) {
   const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.035, roughness: 0.91 });
   streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
   for (let i = 1; i < villageProfile.length - 1; i++) {
-    const [z0, y0] = villageProfile[i - 1], [z1,y1] = villageProfile[i];
-    streetSlab('Salita di Marechiaro', -2.14, 2.14, z0, z1, y0 + 0.007, y1 + 0.007);
-    const grade = Math.atan2(y1 - y0, z1 - z0), depth = Math.hypot(y1-y0,z1-z0);
+    const [z0, y0, x0] = villageProfile[i - 1], [z1,y1,x1] = villageProfile[i];
+    streetSlab('Salita di Marechiaro', x0 - 2.13, x0 + 2.13, z0, z1, y0 + 0.009, y1 + 0.009, x1 - x0);
     for (const side of [-1, 1]) {
-      box(0.25, 0.59, depth + 0.06, lam(0xa49982), side * 2.25, (y0 + y1) / 2 + 0.24, (z0 + z1) / 2, gM).rotation.x = -grade;
+      const offset = side * 2.2;
+      const wall = new THREE.BufferGeometry().setIndex([0,2,1,1,2,3]);
+      wall.setAttribute('position', new THREE.Float32BufferAttribute([
+        x0+offset,y0-0.8,z0, x1+offset,y1-0.8,z1,
+        x0+offset,y0+0.58,z0, x1+offset,y1+0.58,z1
+      ], 3));
+      wall.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,(z1-z0)*0.4,0,0,0.55,(z1-z0)*0.4,0.55],2));
+      wall.computeVertexNormals();
+      mesh(wall, new THREE.MeshStandardMaterial({ map: streetTex, color: 0xb5a490, side: THREE.DoubleSide, roughness: 0.94 }),
+        0, 0, 0, gM);
     }
-    const footingGeo = new THREE.BufferGeometry().setIndex([0,1,2,1,3,2]);
-    footingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
-      0,-0.6,z0, 0,-0.6,z1, 0,y0,z0, 0,y1,z1
-    ], 3));
-    footingGeo.computeVertexNormals();
-    const stone = lam(0x9c8c76, { side: THREE.DoubleSide });
-    for (const side of [-1, 1]) mesh(footingGeo, stone, side * 2.14, 0, 0, gM);
   }
   streetSlab('Piazzetta della casa di Marco', -2.55, 8.25, 51.8, 56.15, 11.257, 11.257);
-  box(10.8, 2, 4.35, lam(0x9d8b72), 2.85, 10.245, 53.975, gM).userData.ground = true;
-  const hillMat = lam(0x9a8f62);
-  for (let i = 0; i < 9; i++) {
-    const z = 21.52 + i * 4, floor = i * 2.2 + 1.2;
-    const span = (110 - i * 7) / 2, gap = i >= 7 ? 9.0 : 2.47;
-    for (const side of [-1, 1]) {
-      const earth = box(span - gap, floor + 1, 4.18, i % 2 ? hillMat : lam(0x8a8358),
-        side * (span + gap) / 2, (floor - 1) / 2, z, gM);
-      earth.userData.ground = true;
+  box(10.8, 2.6, 4.35, lam(0x9d8b72), 2.85, 9.945, 53.975, gM).userData.ground = true;
+
+  // Versante roccioso continuo dalle scogliere alla cresta; lascia aperta la gola della strada.
+  function coastHeight(x, z) {
+    const distance = Math.abs(x - villageLine(z, 2));
+    const spread = THREE.MathUtils.smoothstep(distance, 2.15, 20);
+    const inland = THREE.MathUtils.smoothstep(z, 17, 58);
+    return villageLine(z, 1) - 0.65 + spread *
+      (inland * 5 + Math.sin(x * 0.19 + z * 0.17) * 1.55 + Math.cos(z * 0.35 - x * 0.15) * 1.25);
+  }
+  for (const side of [-1, 1]) {
+    const positions = [], colors = [], indices = [];
+    const grit = new THREE.Color(0x8b7b63), shrub = new THREE.Color(0x68704d);
+    const across = 22, rows = 38;
+    for (let row = 0; row <= rows; row++) for (let col = 0; col <= across; col++) {
+      const z = 18.95 + row * 1.05;
+      const gap = z >= 51.0 && side > 0 ? 8.75 : 2.18;
+      const edgeX = villageLine(z, 2) + side * gap;
+      const spread = col / across;
+      const x = THREE.MathUtils.lerp(edgeX, side * (55 - row * 0.51), spread)
+        + Math.sin(col * 1.81 + row * 0.8) * 0.54 * Math.sin(spread * Math.PI);
+      const y = coastHeight(x, z);
+      positions.push(x, y, z);
+      const green = 0.2 + 0.56 * (0.5 + 0.5 * Math.sin(x * 0.26 + z * 0.31)) ** 2;
+      colors.push(...grit.clone().lerp(shrub, green).multiplyScalar(0.9 + 0.13 * Math.cos(col * 2 + row)).toArray());
+      if (row && col) {
+        const v = row * (across + 1) + col, a = v - across - 2;
+        if (side > 0) indices.push(a, v, a+1, a, v-1, v);
+        else indices.push(a, a+1, v, a, v, v-1);
+      }
+    }
+    const coast = new THREE.BufferGeometry().setIndex(indices);
+    coast.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    coast.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    coast.computeVertexNormals();
+    const ground = mesh(coast, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96 }), 0, 0, 0, gM);
+    ground.userData.ground = true;
+    const cliffs = new THREE.IcosahedronGeometry(1, 1);
+    const coastalRock = new THREE.MeshStandardMaterial({ color: 0x8f8475, roughness: 0.86, flatShading: true });
+    for (let i = 0; i < 14; i++) {
+      const x = side * (13.5 + i * 2.70);
+      const z = 17 + Math.cos(i * 1.13) * 2.4 + i * 0.16;
+      const outcrop = mesh(cliffs, coastalRock, x, -0.48 + i * 0.19, z, gM);
+      outcrop.scale.set(2.8 + i % 3 * 0.43, 2.3 + i * 0.20, 2.45 + i % 4 * 0.32);
+      outcrop.rotation.set(Math.sin(i) * 0.16, i * 0.79, Math.cos(i * 0.7) * 0.17);
     }
   }
   // case bianche con le persiane verdi
@@ -276,13 +325,18 @@ export function buildWorld(scene, data, hooks) {
   });
   const white = new THREE.MeshStandardMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.018, roughness: 0.93 });
   const roof = new THREE.MeshStandardMaterial({ map: tile, bumpMap: tile, bumpScale: 0.043, roughness: 0.84 });
+  const facades = [0xffe6c6, 0xffc7a1, 0xe7a18d, 0xf3d192, 0xf4ecd7].map(color => {
+    const material = white.clone(); material.color.setHex(color); return material;
+  });
   const shutter = lam(0x3f7a52), shutterOpen = lam(0x2f5a3c), win = lam(0x3a4658);
   for (let i = 0; i < 8; i++) {
-    const zz = 22 + i * 4, yy = i * 2.2 + 1.2, span = 50 - i * 3.2;
+    const rowZ = 22 + i * 4, span = 47 - i * 2.95;
     for (let x = -span; x < span; x += srnd(5, 8)) {
-      if (Math.abs(x) < (i === 0 ? 13 : i >= 7 ? 13 : 5.7)) continue;
-      const w = srnd(3.4, 5), hh = srnd(3.2, 5.2), d = 3.4;
-      box(w, hh, d, white, x, yy + hh / 2, zz, gM); houses.push({ x, w, hh, yy, zz, d });
+      const zz = rowZ + Math.sin(x * 0.42 + i * 1.3) * 1.25;
+      if (Math.abs(x - villageLine(zz, 2)) < (i === 0 ? 13 : i >= 7 ? 12 : 6.7)) continue;
+      const w = srnd(3.3, 4.65), hh = srnd(3.8, 6.4), d = 3.4;
+      const yy = coastHeight(x, zz) - 0.6;
+      box(w, hh, d, facades[(i * 3 + Math.abs(Math.round(x))) % facades.length], x, yy + hh / 2, zz, gM); houses.push({ x, w, hh, yy, zz, d });
       const pitched = srnd(0, 1) < 0.63;
       if (pitched) {
         const rise = 0.69, half = d * 0.5 + 0.13;
@@ -304,7 +358,7 @@ export function buildWorld(scene, data, hooks) {
     }
   }
   // Casa bianca in cima alla salita, con le persiane verdi accostate.
-  const upperX = 5.6, upperZ = 56.0, upperBase = villageGround(56);
+  const upperX = 5.6, upperZ = 56.0, upperBase = villageLine(56, 1);
   box(4.5, 3.9, 3.2, white, upperX, upperBase + 1.95, upperZ, gM);
   box(4.72, 0.19, 3.47, roof, upperX, upperBase + 3.96, upperZ, gM);
   box(0.92, 1.99, 0.09, lam(0x574234), upperX, upperBase + 1.0, upperZ - 1.63, gM);
@@ -397,10 +451,10 @@ export function buildWorld(scene, data, hooks) {
     // pini marittimi sui fianchi della collina
     const pine = (x, y, z, s) => { const t = mesh(new THREE.CylinderGeometry(0.16 * s, 0.24 * s, 5 * s, 6), bark, x, y + 2.5 * s, z, gM); t.rotation.z = srnd(-0.2, 0.2);
       const top = y + 5 * s; for (let k = 0; k < 4; k++) { const c = ball(k % 2 ? pineCrown : pineCrown2, x + srnd(-1.3, 1.3) * s + Math.sin(t.rotation.z) * -2.5 * s, top + srnd(-0.2, 0.5) * s, z + srnd(-1, 1) * s, 1.5 * s); c.scale.y = 0.55 * s; } };
-    for (let i = 0; i < 9; i++) { const zz = 21 + i * 4, yy = i * 2.2 + 1.1; for (const side of [-1, 1]) if (srnd(0, 1) < 0.75) pine(side * srnd(48 - i * 3.6, 56 - i * 3.6), yy, zz + srnd(-1, 1), srnd(0.8, 1.2)); }
+    for (let i = 0; i < 9; i++) { const zz = 21 + i * 4, yy = i * 2.2 + 1.1; for (const side of [-1, 1]) if (srnd(0, 1) < 0.75) { const px = side * srnd(42 - i * 2.1, 50 - i * 2.1), pz = zz + srnd(-1, 1); pine(px, coastHeight(px, pz) - 0.15, pz, srnd(0.8, 1.2)); } }
     pine(-24, 0, 26.5, 1.1); pine(30, 2.2, 25, 0.9);
     // il campanile della chiesa, a metà collina
-    { const cx = -15, cy = 6 * 2.2 + 1.2, cz = 46.5, ochre = lam(0xe8d2a4);
+    { const cx = -17, cz = 46.5, cy = coastHeight(cx, cz) - 0.35, ochre = lam(0xe8d2a4);
       box(7, 6, 5, white, cx + 4.5, cy + 3, cz + 0.5, gM); box(7.4, 0.4, 5.4, roof, cx + 4.5, cy + 6.1, cz + 0.5, gM);
       mesh(new THREE.ConeGeometry(4.6, 2, 4).rotateY(Math.PI / 4), roof, cx + 4.5, cy + 7.3, cz + 0.5, gM).scale.set(1.08, 1, 0.78);
       mesh(new THREE.CircleGeometry(0.8, 16), lam(0x3a4658), cx + 4.5, cy + 4.3, cz - 2.02, gM).rotation.y = Math.PI;

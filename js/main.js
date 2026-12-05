@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612051927';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051927';
-import { h } from './util.js?v=202612051927';
-import { audio } from './audio.js?v=202612051927';
-import { Avatar, previewRenderer } from './avatars.js?v=202612051927';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051927';
-import { createDiario } from './diario.js?v=202612051927';
-import { createPowers } from './powers.js?v=202612051927';
-import { createAttivita } from './attivita.js?v=202612051927';
-import { createLuoghi } from './luoghi.js?v=202612051927';
-import { RUNE_CACCIA } from './rune.js?v=202612051927';
-import { testo } from './testi.js?v=202612051927';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612051927';
-import { createNet } from './net.js?v=202612051927';
-import { createUI } from './ui.js?v=202612051927';
+import { createFX } from './fx.js?v=202612051933';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612051933';
+import { h } from './util.js?v=202612051933';
+import { audio } from './audio.js?v=202612051933';
+import { Avatar, previewRenderer } from './avatars.js?v=202612051933';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612051933';
+import { createDiario } from './diario.js?v=202612051933';
+import { createPowers } from './powers.js?v=202612051933';
+import { createAttivita } from './attivita.js?v=202612051933';
+import { createLuoghi } from './luoghi.js?v=202612051933';
+import { RUNE_CACCIA } from './rune.js?v=202612051933';
+import { testo } from './testi.js?v=202612051933';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612051933';
+import { createNet } from './net.js?v=202612051933';
+import { createUI } from './ui.js?v=202612051933';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
