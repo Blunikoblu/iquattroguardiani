@@ -217,6 +217,8 @@ export function buildWorld(scene, data, hooks) {
     [33.7,4.13,1.8],[38.1,5.51,-4.75],[41.5,6.83,-5.7],
     [46.3,8.85,-2.5],[49.1,10.05,1.15],[51.8,11.25,0],[56.3,11.25,0]
   ];
+  const junctions = [26.9,30.9,34.9,38.9,42.9,46.9];
+  const villageLanes = [];
   const villageStreets = [];
   function villageLine(z, axis) {
     for (let i = 1; i < villageProfile.length; i++) {
@@ -231,7 +233,8 @@ export function buildWorld(scene, data, hooks) {
   function villageGround(x, z) {
     if (z >= 51.8 && z <= 58.2 && x >= -2.55 && x <= 10.65) return terraceY;
     if (z >= 17.7 && z < 52.15 && Math.abs(x - villageLine(z, 2)) <= 2.13) return villageLine(z, 1);
-    return null;
+    const lane = villageLanes.find(l=>Math.abs(l.z-z)<=0.86 && x>=l.left && x<=l.right);
+    return lane ? lane.height(x) : null;
   }
   function villageWaypoints(from, to) {
     const connected = ({ x, z }) => villageGround(x, z) != null
@@ -304,7 +307,7 @@ export function buildWorld(scene, data, hooks) {
   });
   streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping;
   streetTex.anisotropy = 4;
-  const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.035, roughness: 0.91 });
+  const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.051, roughness: 0.89 });
   streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
   const dryStoneTex = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#514b42'; g.fillRect(0,0,w,h);
@@ -328,13 +331,16 @@ export function buildWorld(scene, data, hooks) {
     map: dryStoneTex, bumpMap: dryStoneTex, bumpScale: 0.072, side: THREE.DoubleSide, roughness: 0.93
   });
   const coping = [];
-  for (let i = 1; i < villageProfile.length - 1; i++) {
-    const [z0, y0, x0] = villageProfile[i - 1], [z1,y1,x1] = villageProfile[i];
+  const streetCuts = [...villageProfile.slice(0,-1).map(([z])=>z), ...junctions.flatMap(z=>[z-0.94,z+0.94])]
+    .sort((a,b)=>a-b);
+  for (let i = 1; i < streetCuts.length; i++) {
+    const z0=streetCuts[i-1], z1=streetCuts[i];
+    const y0=villageLine(z0,1),y1=villageLine(z1,1),x0=villageLine(z0,2),x1=villageLine(z1,2);
     streetSlab('Salita di Marechiaro', x0 - 2.13, x0 + 2.13, z0, z1, y0 + 0.009, y1 + 0.009, x1 - x0);
     const base = (x,y,z) => [[x-2.22,y-1.6,z],[x+2.22,y-1.6,z],[x+2.22,y-0.007,z],[x-2.22,y-0.007,z]];
     villageCameraBlockers.push(stoneSection('Basamento della salita',base(x0,y0,z0),base(x1,y1,z1),retainingStone));
     // Il varco iniziale lascia libero il passaggio fra il forno e il molo.
-    if (z1 <= 19.48) continue;
+    if (z1 <= 19.48 || junctions.some(z=>Math.abs((z0+z1)/2-z)<0.94)) continue;
     for (const side of [-1, 1]) {
       const wall = (x,y,z) => [
         [x + side*1.94,y-1.35,z],[x + side*2.50,y-1.35,z],
@@ -365,9 +371,30 @@ export function buildWorld(scene, data, hooks) {
   const terraceRing = z => [[-2.61,4.0,z],[10.78,4.0,z],[10.78,terraceY,z],[-2.61,terraceY,z]];
   villageCameraBlockers.push(stoneSection('Basamento della terrazza nella collina',
     terraceRing(51.79),terraceRing(58.25),retainingStone));
+  // La fascia del giardino si sovrappone al bordo del lastricato e chiude la vista dal basso.
+  const gardenSoil = new THREE.MeshStandardMaterial({map:dryStoneTex,color:0x777e47,bumpMap:dryStoneTex,bumpScale:0.035,roughness:0.98});
+  const garden = box(1.68,0.63,5.75,gardenSoil,10.02,terraceY-0.302,55.18,gM);
+  garden.name = 'Fascia del giardino raccordata al lastricato';
+  garden.userData.ground = true;
+  function rail(x0,z0,x1,z1) {
+    const length=Math.hypot(x1-x0,z1-z0), yaw=Math.atan2(x1-x0,z1-z0), posts=Math.ceil(length/0.8);
+    const iron = lam(0x454239), handrail = lam(0x6a4832);
+    for(let i=0;i<=posts;i++){
+      const t=i/posts,x=THREE.MathUtils.lerp(x0,x1,t),z=THREE.MathUtils.lerp(z0,z1,t);
+      box(0.075,0.96,0.075,iron,x,terraceY+0.48,z,gM);
+    }
+    for(const dy of [0.43,0.91]){
+      box(0.099,0.086,length,dy>0.8 ? handrail : iron,(x0+x1)/2,terraceY+dy,(z0+z1)/2,gM).rotation.y=yaw;
+    }
+    const rear = Math.abs(z1-z0)<0.01;
+    solid((x0+x1)/2,(z0+z1)/2,rear?length:0.12,rear?0.12:length);
+  }
+  rail(-2.51,51.83,-2.51,58.17);
+  rail(10.61,51.83,10.61,58.17);
+  rail(-2.51,58.17,10.61,58.17);
   // Radice rocciosa inclinata: il cortile emerge dal versante sopra il mare.
   const spur = new THREE.IcosahedronGeometry(1,2);
-  const spurMaterial = new THREE.MeshStandardMaterial({ color:0x817561, flatShading:true, roughness:0.94 });
+  const spurMaterial = new THREE.MeshStandardMaterial({ color:0x817561, map:dryStoneTex, bumpMap:dryStoneTex, bumpScale:0.045, flatShading:true, roughness:0.94 });
   for (const [x,y,z,sx,sy,sz] of [[5,5.3,56.9,6.7,5.65,5.1],[9.4,6.2,56.3,4.8,5.0,5.2],[1.3,5.3,55.6,4.25,4.7,4.6]]) {
     const rock = mesh(spur,spurMaterial,x,y,z,gM);
     rock.scale.set(sx,sy,sz); rock.rotation.y = z;
@@ -483,7 +510,8 @@ export function buildWorld(scene, data, hooks) {
       box(w, 1.65, d, retainingStone, x, yy - 0.792, zz, gM);
       const facade = box(w, hh, d, facades[(i * 3 + Math.abs(Math.round(x))) % facades.length], x, yy + hh / 2, zz, gM);
       if (Math.abs(x - villageLine(zz, 2)) < 10) villageCameraBlockers.push(facade);
-      houses.push({ x, w, hh, yy, zz, d });
+      houses.push({ x, w, hh, yy, zz, d, row:i });
+      solid(x,zz,w,d);
       const pitched = srnd(0, 1) < 0.63;
       if (pitched) {
         const rise = 0.69, half = d * 0.5 + 0.13;
@@ -511,6 +539,46 @@ export function buildWorld(scene, data, hooks) {
         for (const side of [-1,1]) box(0.23,0.81,0.06,side<0 ? shutter : shutterOpen,fx+side*0.44,fy,faceZ-0.062,gM);
         if ((i + Math.round(fx)) % 3 !== 0) flowerBox(fx,fy-0.45,faceZ-0.19);
       }
+    }
+  }
+  // Vicoli lastricati: le traverse si aprono nei muretti e servono le file di case.
+  const laneMat = new THREE.MeshStandardMaterial({map:streetTex,bumpMap:streetTex,bumpScale:0.037,
+    color:0xcaad88,roughness:0.94,side:THREE.DoubleSide});
+  for(const [index,z] of junctions.entries()){
+    const row=index+2, served=houses.filter(house=>house.row===row);
+    if(!served.length) continue;
+    const center=villageLine(z,2),left=Math.min(center-3,...served.map(house=>house.x-0.7));
+    const right=Math.max(center+3,...served.map(house=>house.x+0.7));
+    const span=right-left;
+    function height(x){
+      const onMain=Math.abs(x-center);
+      const natural=Math.max(coastHeight(x,z-0.93),coastHeight(x,z+0.93))+0.12;
+      return THREE.MathUtils.lerp(villageLine(z,1),natural,THREE.MathUtils.smoothstep(onMain,1.88,3.8));
+    }
+    villageLanes.push({left,right,z,height});
+    areas.push({id:'vicolo-'+row,x0:left,x1:right,z0:z-0.86,z1:z+0.86});
+    const geo=new THREE.PlaneGeometry(span,1.72,Math.ceil(span/0.32),1).rotateX(-Math.PI/2).translate((left+right)/2,0,z);
+    const p=geo.attributes.position,uv=geo.attributes.uv;
+    for(let i=0;i<p.count;i++){
+      const px=p.getX(i);
+      p.setY(i,height(px)+0.014); uv.setXY(i,px*.23,p.getZ(i)*.23);
+    }
+    geo.computeVertexNormals();
+    const lane=mesh(geo,laneMat,0,0,0,gM);
+    lane.name='Vicolo lastricato di Marechiaro';
+    lane.userData.ground=true; villageStreets.push(lane);
+    for(const home of served){
+      const end=home.zz-home.d/2;
+      if(end<=z+0.25) continue;
+      const path=mesh(new THREE.PlaneGeometry(0.78,end-z).rotateX(-Math.PI/2),laneMat,home.x,0,(z+end)/2,gM);
+      const deck=path.geometry.attributes.position;
+      for(let i=0;i<deck.count;i++){
+        const t=deck.getZ(i)/(end-z)+0.5;
+        deck.setY(i,THREE.MathUtils.lerp(height(home.x)+0.025,Math.max(home.yy,coastHeight(home.x,end))+0.038,t));
+      }
+      path.geometry.computeVertexNormals();
+      path.name='Accesso alla porta di una casa';
+      path.userData.ground=true;
     }
   }
   // Fiori tra le case, ancorati al triangolo di terreno sottostante.
@@ -550,7 +618,16 @@ export function buildWorld(scene, data, hooks) {
   {
     const x = 5.6, front = 54.42, back = 57.84, y = terraceY, wallHeight = 2.9;
     const left = 2.94, right = 8.26, doorHalf = 0.83;
-    const frame = lam(0x435f44), oak = lam(0x8c6449);
+    const grain = canvasTex(128,128,(g,w,h)=>{
+      g.fillStyle='#be9a73';g.fillRect(0,0,w,h);
+      for(let i=0;i<36;i++){
+        g.strokeStyle=i%3?'#7c583535':'#ebc89860';
+        g.beginPath();g.moveTo(0,i*3.6);
+        for(let x=8;x<=w;x+=8)g.lineTo(x,i*3.6+Math.sin(x*.068+i*.33)*2.1);
+        g.stroke();
+      }
+    });
+    const frame = lam(0x435f44), oak = new THREE.MeshStandardMaterial({color:0xa27755,map:grain,bumpMap:grain,bumpScale:0.031,roughness:0.86});
     const cottage = new THREE.Group(); gM.add(cottage);
     cottage.name = 'Casa di Marco e cucina';
     const pane = new THREE.MeshPhongMaterial({ color:0xd9e6d9, transparent:true, opacity:0.14,
@@ -616,6 +693,29 @@ export function buildWorld(scene, data, hooks) {
     solid(x,55.84,1.14,0.66);
     mesh(new THREE.SphereGeometry(0.145,12,8),lam(0xe1c38f),x-0.28,y+0.82,55.84,cottage).scale.y=0.27;
     for(const z of [55.13,55.68]) box(0.58,0.052,0.13,oak,8.04,y+1.54,z,cottage);
+    const fabricTex=canvasTex(128,128,(g,w,h)=>{
+      g.fillStyle='#efe2c5';g.fillRect(0,0,w,h);
+      for(let i=0;i<8;i++){
+        g.fillStyle='#8c493b58';g.fillRect(i*16,0,7,h);g.fillRect(0,i*16,w,7);
+      }
+    });
+    const fabric=new THREE.MeshStandardMaterial({map:fabricTex,bumpMap:fabricTex,bumpScale:0.017,roughness:0.97});
+    box(0.92,0.018,0.52,fabric,x,y+0.807,55.84,cottage);
+    for(const [dx,dz] of [[-.31,.14],[.27,-.11]]){
+      mesh(new THREE.CylinderGeometry(.104,.09,.019,16),lam(0xf2e5cf),x+dx,y+.826,55.84+dz,cottage);
+      mesh(new THREE.CylinderGeometry(.041,.032,.081,12),lam(0x729083),x+dx+.14,y+.86,55.84+dz,cottage);
+    }
+    for(let i=0;i<5;i++){
+      const jar=mesh(new THREE.CylinderGeometry(.045,.054,.14+i%3*.045,12),lam([0x89724d,0x92755c,0x718475][i%3]),
+        7.98,y+1.68,55.13+i*.107,cottage);
+      jar.rotation.z=Math.sin(i)*0.07;
+    }
+    box(.58,.42,.045,oak,4.35,y+1.78,back-.153,cottage);
+    box(.50,.34,.018,lam(0x9ca5a1),4.35,y+1.78,back-.18,cottage);
+    for(const side of [-1,1]) for(const wx of windows) {
+      const curtain=box(.23,1.09,.033,fabric,wx+side*.37,y+1.51,front+.16,cottage);
+      curtain.rotation.y=side*.19;
+    }
     const light = new THREE.PointLight(0xffd49b,4.5,6.3,1.8);
     light.position.set(x,y+2.49,56.20); cottage.add(light);
 
@@ -823,7 +923,14 @@ export function buildWorld(scene, data, hooks) {
   // Faro sulla cresta di un promontorio, collegato alla costa a ponente.
   const lighthouse = new THREE.Group(); lighthouse.position.set(-49,0,0);
   lighthouse.name = 'Faro sul promontorio'; gM.add(lighthouse);
-  const cliffRock = new THREE.IcosahedronGeometry(1,2);
+  const cliffRock = new THREE.IcosahedronGeometry(1,4);
+  const surface=cliffRock.attributes.position;
+  for(let i=0;i<surface.count;i++){
+    const x=surface.getX(i), y=surface.getY(i), z=surface.getZ(i);
+    const layer=1+Math.sin(y*17+x*3)*0.035+Math.cos(x*7+z*9)*0.12+Math.sin(z*12-y*2)*0.05;
+    surface.setXYZ(i,x*layer, y*layer,z*layer);
+  }
+  cliffRock.computeVertexNormals();
   const rockMats=[0x8c8170,0x9a8b73,0x72695e].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.92,flatShading:true}));
   for (const [i,[x,y,z,sx,sy,sz]] of [[0,5,0,12,8.2,11],[7,2.3,8,12,6,9],[1,1.9,-7,11,5.1,7],[-7,3,1,7.8,7.9,8],[6,4.7,1,8,7.9,7],[0,9.3,2,6,4.1,6],[-1,11,1,3.8,2.45,3.9],[-6,0.2,-7,5.5,3.6,4.9],[8,1,13,9,4.6,6]].entries()){
     const outcrop=mesh(cliffRock,rockMats[i%3],x,y,z,lighthouse);
@@ -1121,11 +1228,59 @@ export function buildWorld(scene, data, hooks) {
     // Forno a legna in fondo, a sinistra della scaffalatura.
     const ovenX = bx-2.0, ovenZ = back-0.45;
     box(1.68,0.74,0.88,retainingStone,ovenX,0.37,ovenZ,bakery);
-    box(1.71,0.73,0.72,retainingStone,ovenX,1.28,ovenZ+0.03,bakery);
-    const mouth = mesh(new THREE.CircleGeometry(0.49,24,0,Math.PI),new THREE.MeshBasicMaterial({color:0x221814,side:THREE.DoubleSide}),ovenX,1.00,ovenZ-0.343,bakery);
-    mouth.scale.y = 0.78;
-    mesh(new THREE.TorusGeometry(0.49,0.062,7,24,Math.PI),lam(0xae6645),ovenX,1.00,ovenZ-0.36,bakery).scale.y = 0.8;
-    box(0.92,0.075,0.18,glow(0xaa4928,{k:1.55}),ovenX,0.969,ovenZ-0.36,bakery);
+    const ovenFront=ovenZ-0.42;
+    for(const side of [-1,1]) box(.39,.90,.93,retainingStone,ovenX+side*.64,1.19,ovenZ,bakery);
+    box(1.69,.36,.95,retainingStone,ovenX,1.7,ovenZ,bakery);
+    box(1.55,.59,.10,lam(0x261b17),ovenX,1.11,ovenZ+.38,bakery);
+    box(1.56,.092,.89,lam(0x67453a),ovenX,.958,ovenZ,bakery);
+    for(let i=0;i<13;i++){
+      const a=i/12*Math.PI;
+      const brick=box(.23,.144,.23,lam([0xb17053,0x985e47,0x9f654d][i%3]),
+        ovenX+Math.cos(a)*.56,1.012+Math.sin(a)*.49,ovenFront,bakery);
+      brick.rotation.z=a;
+    }
+    const logGeo = new THREE.CylinderGeometry(.065,.074,.53,10);
+    for(let i=0;i<4;i++){
+      const log=mesh(logGeo,lam(0x3e291f),ovenX+(i-1.5)*.16,1.038+i%2*.043,ovenZ-.09,bakery);
+      log.rotation.set(Math.PI/2,0,(i-1.5)*.31);
+    }
+    const ember = glow(0xb64323,{k:1.75});
+    for(let i=0;i<9;i++) mesh(new THREE.IcosahedronGeometry(.042,0),ember,
+      ovenX+(i-4)*.078,1.018,ovenZ-.23+Math.sin(i*3)*.10,bakery);
+    const fire = [];
+    for(let i=0;i<7;i++){
+      const flame=mesh(new THREE.SphereGeometry(1,9,7),glow(i%2?0xff8222:0xffba57,{k:2.1,transparent:true,opacity:.83,depthWrite:false}),
+        ovenX+(i-3)*.102,1.17,ovenZ-.11+Math.sin(i*2)*.14,bakery);
+      flame.scale.set(.058,.18,.039); fire.push(flame);
+    }
+    const fireLight = new THREE.PointLight(0xff8238,2.1,3.8,2);
+    fireLight.position.set(ovenX,1.22,ovenFront-.15); bakery.add(fireLight);
+    const chimneyY=4.74;
+    const chimney=box(.65,1.27,.64,retainingStone,ovenX,4.14,ovenZ-.12,bakery);
+    chimney.name='Camino in muratura del forno';
+    box(.77,.125,.76,retainingStone,ovenX,chimneyY,ovenZ-.12,bakery);
+    box(.46,.018,.45,lam(0x312c29),ovenX,chimneyY+.065,ovenZ-.12,bakery);
+    const smoke = Array.from({length:10},()=> {
+      const puff = new THREE.Sprite(new THREE.SpriteMaterial({map:haloTex,color:0xb7b5af,transparent:true,depthWrite:false,opacity:0}));
+      puff.name='Fumo del camino'; bakery.add(puff); return puff;
+    });
+    animated.push((t,dt,ctx)=>{
+      if(!gM.visible) return;
+      fire.forEach((f,i)=>{
+        const lift=.12+.062*Math.sin(t*7.7+i*2.7)+.035*Math.sin(t*13+i);
+        f.position.y=1.09+lift;
+        f.rotation.z=Math.sin(t*6.4+i)*.3;
+        f.scale.y=.075+lift;
+      });
+      fireLight.visible=ctx?.me ? Math.hypot(ctx.me.x-ovenX,ctx.me.z-ovenZ)<10 : false;
+      fireLight.intensity=2.1+.44*Math.sin(t*11)+.24*Math.cos(t*17);
+      smoke.forEach((p,i)=>{
+        const k=(t*.28+i/smoke.length)%1;
+        p.position.set(ovenX+k*k*2.22,chimneyY+.11+k*3.1,ovenZ-.12+k*.54+Math.sin(k*9)*.14);
+        p.scale.setScalar(.29+k*1.28);
+        p.material.opacity=Math.sin(k*Math.PI)**.62*.33;
+      });
+    });
     solid(ovenX,ovenZ,1.68,0.9);
     for (const x of [bx-1.47,bx+1.45]) {
       mesh(new THREE.CylinderGeometry(0.011,0.011,0.45,5),wood,x,3.44,21.94,bakery);
@@ -1146,9 +1301,42 @@ export function buildWorld(scene, data, hooks) {
   const pierSign = plaque('MOLO', ['Barche e partenza per mare'], 384, 160, '#f4dfae', '#403027');
   box(0.085, 1.12, 0.085, 0x6c4a32, 1.32, 0.56, 13.18, gM);
   sign(0.88, 0.38, pierSign, 1.32, 1.12, 13.235, 0, gM);
-  // la fontana: partenza della gara al molo
-  mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.6, 12), lam(0xd8ccb4), -6, 0.3, 15.6, gM); mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.05, 12), lam(0x5aa8d8), -6, 0.58, 15.6, gM);
-  mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.0, 8), lam(0xd8ccb4), -6, 0.95, 15.6, gM); solidR(-6, 15.6, 1.0);
+  // Fontana in pietra con acqua corrente, gocce e onde nella vasca.
+  {
+    const x=-6,z=15.6;
+    mesh(new THREE.CylinderGeometry(.94,1.04,.47,24),retainingStone,x,.235,z,gM);
+    const rim=mesh(new THREE.TorusGeometry(.863,.079,10,40),sill,x,.49,z,gM);
+    rim.rotation.x=-Math.PI/2;
+    mesh(new THREE.CircleGeometry(.817,42),new THREE.MeshPhongMaterial({color:0x529899,shininess:95,specular:0x9bd5dd}),
+      x,.472,z,gM).rotation.x=-Math.PI/2;
+    mesh(new THREE.CylinderGeometry(.109,.21,.76,20),sill,x,.831,z,gM);
+    mesh(new THREE.SphereGeometry(.145,16,10),sill,x,1.216,z,gM).scale.y=.38;
+    const drops=new THREE.InstancedMesh(new THREE.SphereGeometry(1,7,5),new THREE.MeshPhongMaterial({color:0x92d8e2,shininess:85}),54);
+    drops.name='Getti della fontana';
+    drops.frustumCulled=false; drops.userData.noShadow=true; gM.add(drops);
+    const rings=Array.from({length:4},()=> {
+      const ring=mesh(new THREE.RingGeometry(.88,1,24),new THREE.MeshBasicMaterial({color:0xc2e7dc,transparent:true,depthWrite:false}),x,.477,z,gM);
+      ring.rotation.x=-Math.PI/2; return ring;
+    });
+    const drop=new THREE.Object3D();
+    animated.push(t=>{
+      if(!gM.visible)return;
+      for(let i=0;i<drops.count;i++){
+        const a=i%6*Math.PI/3, k=(t*1.62+Math.floor(i/6)/9+i%6*.09)%1;
+        const r=.055+k*.60;
+        drop.position.set(x+Math.cos(a)*r,1.255+.54*k-1.32*k*k,z+Math.sin(a)*r);
+        drop.scale.set(.015,.025+.016*k,.015);
+        drop.updateMatrix(); drops.setMatrixAt(i,drop.matrix);
+      }
+      drops.instanceMatrix.needsUpdate=true;
+      rings.forEach((ring,i)=>{
+        const a=i*Math.PI/2,tick=(t*.93+i*.25)%1;
+        ring.position.x=x+Math.cos(a)*.57;ring.position.z=z+Math.sin(a)*.57;
+        ring.scale.setScalar(.025+tick*.19);ring.material.opacity=(1-tick)*.65;
+      });
+    });
+    solidR(x,z,1.0);
+  }
   add({ id: 'fontana', name: 'La fontana (gara al molo)', pos: [-6, 0.8, 15.6], radius: 2.0, markerY: 1.9, desc: 'Parti da qui e corri fino al palo in fondo al molo.', use: () => hooks.race() });
   // le conchiglie di Luca e la lampara della barca di Marco
   mesh(new THREE.ConeGeometry(0.12, 0.18, 6), lam(0xf0d7c0), -1.0, 0.1, 7.6, gM).rotation.z = 1.3;
