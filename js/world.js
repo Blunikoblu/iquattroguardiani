@@ -744,13 +744,26 @@ export function buildWorld(scene, data, hooks) {
     const g = floatIsland(x, y, z, r, silhouettes.length);
     silhouettes.push(g);
     const cypress = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), lam(0x596f60), 8);
+    const crowns = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.89 }), 24);
+    const greens = [0x345f4c, 0x597c58, 0x809262].map(hex => new THREE.Color(hex));
     const tree = new THREE.Object3D();
     for (let i = 0; i < cypress.count; i++) {
       const t = i * 2.4, radius = r * (0.32 + (i % 3) * 0.13), h = r * (0.18 + (i % 3) * 0.052);
       tree.position.set(Math.cos(t) * radius, h / 2 + 0.03, Math.sin(t) * radius * 0.68);
-      tree.scale.set(h * 0.21, h, h * 0.21); tree.updateMatrix(); cypress.setMatrixAt(i, tree.matrix);
+      tree.scale.set(h * 0.16, h, h * 0.16); tree.updateMatrix(); cypress.setMatrixAt(i, tree.matrix);
+      const tx = tree.position.x, tz = tree.position.z;
+      for (let level = 0; level < 3; level++) {
+        const width = h * (0.28 - level * 0.064);
+        tree.position.set(tx + Math.sin(t + level) * h * 0.065, h * (0.4 + level * 0.23), tz);
+        tree.scale.set(width, h * 0.31, width * 0.8);
+        tree.rotation.y = t + level;
+        tree.updateMatrix();
+        crowns.setMatrixAt(i * 3 + level, tree.matrix);
+        crowns.setColorAt(i * 3 + level, greens[(i + level) % greens.length]);
+      }
     }
-    cypress.userData.noShadow = true; g.add(cypress);
+    cypress.userData.noShadow = crowns.userData.noShadow = true; g.add(cypress, crowns);
   }
   for (let i = 0; i < 16; i++) {
     const a = srnd(0, Math.PI * 2), r = srnd(70, 160);
@@ -786,21 +799,90 @@ export function buildWorld(scene, data, hooks) {
   gL.add(clouds);
 
   // --- la spiaggia di sale: granelli che brillano di luce propria ---
-  const saltTex = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#e8e1de'; g.fillRect(0, 0, w, h);
-    const colors = ['#fff8df55', '#aca5c332', '#f7d8b640', '#ffffff36'];
-    for (let i = 0; i < 180; i++) {
-      const x = (i * 43.27) % w, y = (i * 89.23) % h, width = 8 + (i % 9) * 2;
-      g.fillStyle = colors[i % colors.length];
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + width, y + 3);
-      g.lineTo(x + width * 0.7, y + 9); g.lineTo(x - 5, y + 7); g.closePath(); g.fill();
-    }
-    for (let i = 0; i < 1200; i++) {
-      g.fillStyle = colors[(i + 1) % colors.length]; g.fillRect((i * 73.17) % w, (i * 47.39) % h, 1 + i % 2, 1);
+  // Cristalli di sale: colore, rilievo e rugosità condividono la stessa trama.
+  const grainSize = 128;
+  const grainRelief = new Uint8Array(grainSize * grainSize);
+  const grainGloss = new Uint8Array(grainRelief.length * 4);
+  const saltTex = canvasTex(grainSize, grainSize, (g, w, h) => {
+    const n = 7;
+    const points = Array.from({ length: n * n }, (_, i) => [
+      0.12 + ((i * 43 + 17) % 97) / 130,
+      0.12 + ((i * 59 + 31) % 101) / 145,
+      (i * 49 % 71) / 71
+    ]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x * n / w, v = y * n / h, col = Math.floor(u), row = Math.floor(v);
+      let nearest = Infinity, next = Infinity, shade = 0;
+      for (let j = row - 1; j <= row + 1; j++) for (let i = col - 1; i <= col + 1; i++) {
+        const [px, py, tone] = points[((j + n) % n) * n + (i + n) % n];
+        const d = (i + px - u) ** 2 + (j + py - v) ** 2;
+        if (d < nearest) { next = nearest; nearest = d; shade = tone; }
+        else next = Math.min(next, d);
+      }
+      const seam = Math.min(1, (next - nearest) * 7);
+      const fleck = ((x * 167 + y * 251 + x * y * 13) % 97) / 97;
+      const light = Math.round(148 + 58 * seam + 25 * shade + 16 * fleck);
+      g.fillStyle = `rgb(${light},${light + 1},${light + 6})`;
+      g.fillRect(x, y, 1, 1);
+      const index = y * w + x;
+      grainRelief[index] = Math.round(28 + 143 * seam + 55 * fleck);
+      grainGloss.set([255, Math.round(86 + (1 - seam) * 100 + fleck * 30), 255, 255], index * 4);
     }
   });
-  saltTex.wrapS = saltTex.wrapT = THREE.RepeatWrapping; saltTex.repeat.set(6, 4);
-  mesh(new THREE.CylinderGeometry(19, 15, 3, 14).scale(1, 1, 0.62), new THREE.MeshLambertMaterial({ map: saltTex, emissive: 0x4a4030 }), LX, -1.5, 2, gL);
+  const reliefRGBA = new Uint8Array(grainRelief.length * 4);
+  grainRelief.forEach((v, i) => reliefRGBA.set([v, v, v, 255], i * 4));
+  const saltBump = new THREE.DataTexture(reliefRGBA, grainSize, grainSize);
+  const saltRoughness = new THREE.DataTexture(grainGloss, grainSize, grainSize);
+  saltBump.flipY = saltRoughness.flipY = true;
+  for (const texture of [saltTex, saltBump, saltRoughness]) {
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(10, 7);
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+  }
+  const saltSurface = new THREE.MeshStandardMaterial({
+    map: saltTex, bumpMap: saltBump, bumpScale: 0.075,
+    roughnessMap: saltRoughness, roughness: 0.88,
+    emissive: 0x352f45, emissiveIntensity: 0.55
+  });
+  mesh(new THREE.CylinderGeometry(19, 15, 3, 32).scale(1, 1, 0.62), saltSurface, LX, -1.5, 2, gL);
+
+  const quartzGeometry = new THREE.CylinderGeometry(0.13, 0.26, 0.85, 5);
+  const quartzTip = quartzGeometry.attributes.position;
+  for (let i = 0; i < quartzTip.count; i++) if (quartzTip.getY(i) > 0) {
+    quartzTip.setXYZ(i, quartzTip.getX(i) * 0.12, 0.68, quartzTip.getZ(i) * 0.12);
+  }
+  quartzGeometry.computeVertexNormals();
+  const quartzMaterial = new THREE.MeshPhysicalMaterial({
+    flatShading: true, roughness: 0.33, clearcoat: 0.55,
+    emissive: 0x332448, emissiveIntensity: 0.6
+  });
+  function addQuartzClusters(name, centers, palette) {
+    const shards = new THREE.InstancedMesh(quartzGeometry, quartzMaterial, centers.length * 7);
+    const shard = new THREE.Object3D();
+    centers.forEach(([x, z, size], cluster) => {
+      for (let i = 0; i < 7; i++) {
+        const t = i * 2.4 + cluster;
+        const height = size * (i === 0 ? 1 : 0.35 + (i % 3) * 0.14);
+        const spread = i === 0 ? 0 : size * (0.25 + 0.045 * i);
+        shard.position.set(x + Math.cos(t) * spread, height * 0.27, z + Math.sin(t) * spread);
+        shard.rotation.set(Math.sin(t) * 0.38, t, Math.cos(t) * 0.34);
+        shard.scale.set(height * 0.8, height, height * 0.8);
+        shard.updateMatrix();
+        shards.setMatrixAt(cluster * 7 + i, shard.matrix);
+        shards.setColorAt(cluster * 7 + i, palette[(cluster + i) % palette.length]);
+      }
+    });
+    shards.name = name;
+    shards.userData.noShadow = true;
+    gL.add(shards);
+  }
+  addQuartzClusters('Cristalli sulla spiaggia di sale',
+    [[LX - 9, -5, 0.84], [LX - 3, -6.5, 0.65], [LX + 5.2, -6.7, 0.95],
+      [LX + 12.5, -4.5, 1.05], [LX + 7, 8.6, 0.85], [LX - 3, 9.6, 0.74]],
+    [0xdde8fd, 0xafd9ef, 0xe9c5e5].map(hex => new THREE.Color(hex)));
   const under = mesh(ledges[1], ledgeMat, LX, -2.35, 2, gL);
   under.scale.set(15.3, 14.8, 9.5); under.userData.noShadow = true;
   {
@@ -920,7 +1002,14 @@ export function buildWorld(scene, data, hooks) {
     }
   });
   crystalTex.wrapS = crystalTex.wrapT = THREE.RepeatWrapping; crystalTex.repeat.set(3, 3);
-  const terraceMat = new THREE.MeshLambertMaterial({ map: crystalTex, emissive: 0x3a3060 });
+  const terraceMat = new THREE.MeshStandardMaterial({
+    map: crystalTex, bumpMap: saltBump, bumpScale: 0.045, roughness: 0.54,
+    emissive: 0x44325e, emissiveIntensity: 0.55
+  });
+  addQuartzClusters('Cristalli dei Giardini Sospesi',
+    [[GXL - 5, GZ - 7, 0.87], [GXL + 2, GZ - 8, 0.91],
+      [GXL + 6, GZ + 6.7, 0.92], [GXL - 6, GZ + 6.3, 0.72]],
+    [0xbde9d5, 0xb2c2f4, 0xe2c1fa].map(hex => new THREE.Color(hex)));
   mesh(new THREE.CylinderGeometry(12.5, 11, 1.2, 12).scale(1, 1, 0.9), terraceMat, GXL, -0.6, GZ, gL);
   mesh(new THREE.ConeGeometry(11, 18, 12).scale(1, 1, 0.9), islandUnder, GXL, -10, GZ, gL).rotation.x = Math.PI;
   const terraces = [];
