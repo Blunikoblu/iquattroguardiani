@@ -1,20 +1,20 @@
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612052134';
-import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052134';
-import { h } from './util.js?v=202612052134';
-import { audio } from './audio.js?v=202612052134';
-import { Avatar, previewRenderer } from './avatars.js?v=202612052134';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052134';
-import { createDiario } from './diario.js?v=202612052134';
-import { createPowers } from './powers.js?v=202612052134';
-import { createAttivita } from './attivita.js?v=202612052134';
-import { createLuoghi } from './luoghi.js?v=202612052134';
-import { RUNE_CACCIA } from './rune.js?v=202612052134';
-import { testo } from './testi.js?v=202612052134';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052134';
-import { createNet } from './net.js?v=202612052134';
-import { createUI } from './ui.js?v=202612052134';
+import { createFX } from './fx.js?v=202612052144';
+import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612052144';
+import { h } from './util.js?v=202612052144';
+import { audio } from './audio.js?v=202612052144';
+import { Avatar, previewRenderer } from './avatars.js?v=202612052144';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612052144';
+import { createDiario } from './diario.js?v=202612052144';
+import { createPowers } from './powers.js?v=202612052144';
+import { createAttivita } from './attivita.js?v=202612052144';
+import { createLuoghi } from './luoghi.js?v=202612052144';
+import { RUNE_CACCIA } from './rune.js?v=202612052144';
+import { testo } from './testi.js?v=202612052144';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612052144';
+import { createNet } from './net.js?v=202612052144';
+import { createUI } from './ui.js?v=202612052144';
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (new URLSearchParams(location.search).has('rec')) document.documentElement.classList.add('rec'); // riprese: senza interfaccia
@@ -69,6 +69,7 @@ const world = buildWorld(scene, data, hooks);
 
 const fx = createFX(renderer, scene, camera, { isTouch, quality: store.get('grafica', null) });
 fx.makeWater(world.sea);
+fx.makeWater(world.caveExteriorSea);
 
 // ---------- Sicurezza: nascondere, silenziare, segnalare (solo su questo dispositivo, tranne la segnalazione) ----------
 const safety = { hidden: new Set(), hideAll: store.get('nascondi', '0') === '1', mute: store.get('muto', '0') === '1' };

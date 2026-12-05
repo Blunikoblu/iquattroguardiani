@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612052134';
-import { tideState, zoneOf } from './world.js?v=202612052134';
-import { RUNE_CACCIA } from './rune.js?v=202612052134';
-import { drawRune } from './secrets.js?v=202612052134';
-import { testo } from './testi.js?v=202612052134';
-import { AVATARS } from './config.js?v=202612052134';
+import { h } from './util.js?v=202612052144';
+import { tideState, zoneOf } from './world.js?v=202612052144';
+import { RUNE_CACCIA } from './rune.js?v=202612052144';
+import { drawRune } from './secrets.js?v=202612052144';
+import { testo } from './testi.js?v=202612052144';
+import { AVATARS } from './config.js?v=202612052144';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 

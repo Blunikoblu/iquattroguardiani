@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612052134';
-import { h, wrapText } from './util.js?v=202612052134';
-import { Avatar } from './avatars.js?v=202612052134';
-import { drawRune } from './secrets.js?v=202612052134';
+import { AVATARS } from './config.js?v=202612052144';
+import { h, wrapText } from './util.js?v=202612052144';
+import { Avatar } from './avatars.js?v=202612052144';
+import { drawRune } from './secrets.js?v=202612052144';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -191,7 +191,7 @@ export function buildWorld(scene, data, hooks) {
   const sea = mesh(seaGeo,new THREE.MeshPhongMaterial({vertexColors:true,normalMap:seaRipples,shininess:67,
     specular:0x84a8b7,emissive:0x0b2433}),100,-0.45,-60,gM);
   sea.userData.noShadow=true;
-  animated.push(t=>{if(gM.visible && sea.visible) seaRipples.offset.set((t*.025)%1,-(t*.034)%1);});
+  animated.push(t=>{if((gM.visible && sea.visible) || (gG.visible && caveExteriorSea?.parent.visible && caveExteriorSea.visible)) seaRipples.offset.set((t*.025)%1,-(t*.034)%1);});
   // banchina di pietra, il sentiero che sale e la collina con le case bianche a gradini
   const quayTex = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#877e76'; g.fillRect(0, 0, w, h);
@@ -1390,51 +1390,60 @@ export function buildWorld(scene, data, hooks) {
   const GX = 200;
   gG.add(new THREE.HemisphereLight(0x8fb0e8, 0x1a1a2a, 0.55));
   // fuori: il sole di agosto sulla scogliera, il mare e il cielo (dentro la grotta il sole non arriva)
+  let caveExteriorSea;
   { const sunG = new THREE.DirectionalLight(0xfff0d8, 2.2); sunG.position.set(GX + 30, 40, 70); sunG.target.position.set(GX, 0, 12); gG.add(sunG, sunG.target);
     const fillG = new THREE.HemisphereLight(0xcfe6ff, 0x6a5a48, 0.9); fillG.position.set(GX, 30, 40); gG.add(fillG);
-    const size = 96, pixels = new Uint8Array(size * size * 4);
-    for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
-      const x = u / size * Math.PI * 2, z = v / size * Math.PI * 2, dst = (v * size + u) * 4;
-      const a = Math.cos(3 * x + 7 * z), b = Math.cos(9 * x - 5 * z + 1.2);
-      const n = new THREE.Vector3(-0.18 * a - 0.13 * b, -0.29 * a + 0.08 * b, 1).normalize();
-      pixels.set([127.5 + n.x * 127.5, 127.5 + n.y * 127.5, 127.5 + n.z * 127.5, 255], dst);
+    const exterior = new THREE.Group(); gG.add(exterior);
+    const geometry = new THREE.PlaneGeometry(500,340,40,34).rotateX(-Math.PI/2);
+    const tint = [], vertices = geometry.attributes.position;
+    for(let i=0;i<vertices.count;i++){
+      const z=vertices.getZ(i)+156;
+      seaColor.copy(deepBlue).lerp(shoreBlue,THREE.MathUtils.smoothstep(36-z,-62,10));
+      tint.push(...seaColor.toArray());
     }
-    const ripples = new THREE.DataTexture(pixels, size, size);
-    ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
-    ripples.repeat.set(28, 12);
-    ripples.generateMipmaps = true;
-    ripples.minFilter = THREE.LinearMipmapLinearFilter; ripples.magFilter = THREE.LinearFilter;
-    ripples.needsUpdate = true;
-    const seaGeometry = new THREE.PlaneGeometry(320, 140, 32, 15).rotateX(-Math.PI / 2);
-    const waterColors = [], shallows = new THREE.Color(0x439c95), offshore = new THREE.Color(0x1e527b);
-    const vertices = seaGeometry.attributes.position;
-    for (let i = 0; i < vertices.count; i++) {
-      const depth = THREE.MathUtils.smoothstep(vertices.getZ(i) + 86, 20, 45);
-      waterColors.push(...shallows.clone().lerp(offshore, depth).toArray());
-    }
-    seaGeometry.setAttribute('color', new THREE.Float32BufferAttribute(waterColors, 3));
-    const seaG = mesh(seaGeometry, new THREE.MeshPhongMaterial({
-      vertexColors: true, normalMap: ripples, shininess: 78,
-      specular: 0x769dac, emissive: 0x0f2834
-    }), GX, -0.4, 86, gG);
-    seaG.userData.noShadow = true;
-    animated.push(t => {
-      if (seaG.visible && gG.visible) ripples.offset.set((t * 0.043) % 1, (t * 0.027) % 1);
-    });
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+    const caveSea = mesh(geometry,sea.material,GX,-0.45,156,exterior);
+    caveSea.name='Mare della Grotta dei Sussurri';
+    caveSea.userData.noShadow=true;
+    caveSea.userData.caveCoast=true;
+    caveExteriorSea=caveSea;
     const geo = new THREE.SphereGeometry(260, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col = new Float32Array(geo.attributes.position.count * 3), top = new THREE.Color(0x3f86d8), hor = new THREE.Color(0xd6ecff), c = new THREE.Color();
     for (let i = 0; i < geo.attributes.position.count; i++) { c.copy(hor).lerp(top, Math.min(1, geo.attributes.position.getY(i) / 260 * 2.2)); c.toArray(col, i * 3); }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const skyG = mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), GX, 0, 40, gG); skyG.renderOrder = -1;
+    const skyG = mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), GX, 0, 40, exterior); skyG.renderOrder = -1;
     // la costa che continua, con il promontorio a nord
     for (const [x, z, w, hh] of [[-72, 12, 53, 26], [72, 8, 63, 24], [-108, 24, 44, 30]]) {
       const rock = mesh(new THREE.IcosahedronGeometry(1, 2), lam(0x6e665e), GX + x, -0.45, z, gG);
       rock.scale.set(w * 0.69, hh, 19);
       rock.rotation.z = Math.sin(x) * 0.13;
     }
+    // Il profilo di Marechiaro oltre il tratto di mare: case, banchina e faro.
+    const distant = new THREE.Group();
+    distant.name='Marechiaro in lontananza';
+    distant.position.set(GX-39,0,146);
+    distant.rotation.y=0.16;
+    exterior.add(distant);
+    const hill = mesh(new THREE.IcosahedronGeometry(1,2),lam(0x687a68),0,-2.25,8,distant);
+    hill.scale.set(21,10.2,12.4);
+    box(30,0.64,2.1,lam(0xa6a59a),0,-0.32,-3.15,distant);
+    for(let row=0;row<3;row++) for(let i=0;i<9-row;i++){
+      const x=(i-(8-row)/2)*3.05 + Math.sin(i*3+row)*0.4;
+      const y=row*2.15+0.2, z=0.7+row*2.65;
+      const h=1.6+(i*3+row)%4*.3;
+      box(2.34,h,1.56,lam([0xe6ca9d,0xc17f62,0xeccba8,0xc4a68f][(i+row)%4]),x,y+h/2,z,distant);
+      box(2.48,.21,1.67,lam(0x975743),x,y+h+.09,z,distant);
+      box(.26,.39,.06,lam(0x67807a),x-.58,y+h*.63,z-.8,distant);
+      box(.26,.39,.06,lam(0x67807a),x+.58,y+h*.63,z-.8,distant);
+    }
+    const cape=mesh(new THREE.IcosahedronGeometry(1,1),lam(0x887d6a),-19,1.45,-1,distant);
+    cape.scale.set(6,5.1,6.6);
+    mesh(new THREE.CylinderGeometry(.56,.77,4.7,14),lam(0xe4e0ce),-19,8.35,-1,distant);
+    mesh(new THREE.CylinderGeometry(.54,.56,.58,14),lam(0xa25048),-19,9.3,-1,distant);
+    mesh(new THREE.ConeGeometry(.68,.65,12),lam(0x46514c),-19,11,-1,distant);
     // dentro la grotta il sole e il cielo non arrivano
     animated.push((t, dt, ctx) => { if (!gG.visible || !ctx?.me) return; const daylight = THREE.MathUtils.smoothstep(ctx.me.z, 7.4, 17.8);
       sunG.intensity = 2.2 * daylight; fillG.intensity = 0.9 * daylight;
-      skyG.visible = seaG.visible = ctx.me.z > 13.4; });
+      exterior.visible = ctx.me.z > 13.4; });
   }
   // scogliera esterna, con l'apertura bassa e nera
   const cliffDark = lam(0x655c52);
@@ -1449,7 +1458,7 @@ export function buildWorld(scene, data, hooks) {
     cliffPositions.push(x, y + Math.sin(x * 0.18) * (j ? 0.54 : 0.08), 16.65 - slope - j * 0.17 + contour);
     cliffColors.push(...rockShades[(j + Math.floor(i / 11)) % rockShades.length].toArray());
     cliffUV.push(i / 8, j / 5);
-    if (i && j && !(j <= 2 && (i === 24 || i === 25))) {
+    if (i && j && !(j <= 3 && i >= 23 && i <= 26)) {
       const v = j * (cliffColumns + 1) + i, a = v - cliffColumns - 2;
       cliffIndices.push(a, a + 1, v, a, v, v - 1);
     }
@@ -1480,8 +1489,8 @@ export function buildWorld(scene, data, hooks) {
     const row = Math.floor(i / 23), col = i % 23 - 11, side = col < 0 ? -1 : 1;
     const x = GX + col * 3.25 + 0.32 * Math.sin(i * 7);
     if (col === 0 && row === 0) continue;
-    const width = Math.abs(col) === 1 && row === 0 ? 1.55 : 2.45;
-    placeRock(i, x + (Math.abs(col) === 1 && row === 0 ? 0.4 * side : 0), 2.5 + row * 5.8, 15.1 + 0.5 * Math.sin(i * 13), width, 3.15, 1.5);
+    const width = Math.abs(col) === 1 && row === 0 ? 1.57 : 2.45;
+    placeRock(i, x + (Math.abs(col) === 1 && row === 0 ? 1.04 * side : 0), 2.5 + row * 5.8, 15.1 + 0.5 * Math.sin(i * 13), width, 3.15, 1.5);
   }
   placeRock(11, GX, -20, 15, 0.01, 0.01, 0.01);
   gG.add(strata);
@@ -1529,10 +1538,10 @@ export function buildWorld(scene, data, hooks) {
     const positions = [], uv = [], faces = [];
     for (let row = 0; row <= samples; row++) {
       const z = THREE.MathUtils.lerp(start, end, row / samples);
-      const mouth = Math.max(0, 1 - row / 4);
+      const mouth = Math.max(0, 1 - row / (start > 10 ? 7 : 4));
       profile.forEach(([x, y], i) => {
         const shift = Math.sin(z * 1.1 + i * 0.68) * 0.075;
-        positions.push(x + Math.sign(x) * (shift + mouth * 0.18), y + Math.sin(z * 1.04 + i * 1.98) * 0.085,
+        positions.push(x + Math.sign(x) * (shift + mouth * (start > 10 ? 0.65 : 0.18)), y + Math.sin(z * 1.04 + i * 1.98) * 0.085 + mouth * Math.max(0,y) * (start > 10 ? 0.25 : 0),
           z + mouth * Math.sin(i * 2.3) * 0.34);
         uv.push(i / (profile.length - 1), row / samples);
         if (row && i) {
@@ -1545,7 +1554,7 @@ export function buildWorld(scene, data, hooks) {
       // Il bordo dell'imbocco si allarga nella parete esterna.
       const offset = positions.length / 3;
       profile.forEach(([x, y], i) => {
-        positions.push(x * 1.43, y * 1.31 + 0.07, 15.55 + Math.sin(i * 1.71) * 0.41);
+        positions.push(x * 2.92, y * 2.05 + 0.03, 15.45 + Math.sin(i * 1.71) * 0.45);
         uv.push(i / (profile.length - 1), 0.13);
         if (i) faces.push(i - 1, i, offset + i, i - 1, offset + i, offset + i - 1);
       });
@@ -1557,7 +1566,7 @@ export function buildWorld(scene, data, hooks) {
     mesh(geo, tunnelWall, GX, 0, 0, gG).name = name;
   }
   tunnelWall.side = THREE.DoubleSide;
-  caveShell('Volta irregolare del tunnel', 17.25, 3.65, [
+  caveShell('Volta irregolare del tunnel', 17.85, 3.65, [
     [-1.52,-0.23],[-1.40,0.45],[-1.48,1.21],[-1.30,1.83],[-1.02,2.38],
     [-0.57,2.67],[-0.09,2.54],[0.44,2.70],[0.91,2.39],[1.27,2.03],
     [1.42,1.50],[1.38,0.76],[1.49,-0.23]
@@ -1587,7 +1596,25 @@ export function buildWorld(scene, data, hooks) {
     desc: 'Un filo d’aria fresca viene da qui.',
     use: () => hooks.toast('La fessura è stretta. Prosegui diritto, uno alla volta.') });
   const CZ = -12.5;
-  mesh(new THREE.CylinderGeometry(16, 16, 0.3, 28), lam(0x3a3a46), GX, -0.16, CZ, gG);
+  function lakeDepth(radius){
+    return -0.025 - 4.35 * (1 - THREE.MathUtils.smoothstep(radius,3.8,11));
+  }
+  const bank = mesh(new THREE.RingGeometry(10.98,16,64),lam(0x3a3a46),GX,-0.016,CZ,gG);
+  bank.rotation.x=-Math.PI/2;
+  const bottom=new THREE.RingGeometry(0.025,11.02,80,24).rotateX(-Math.PI/2);
+  const floorPositions=bottom.attributes.position, floorColors=[];
+  const shallows=new THREE.Color(0x698488),trench=new THREE.Color(0x273b4d), bedColor=new THREE.Color();
+  for(let i=0;i<floorPositions.count;i++){
+    const x=floorPositions.getX(i),z=floorPositions.getZ(i),r=Math.hypot(x,z);
+    floorPositions.setY(i,lakeDepth(r)+Math.sin(x*2.4+z*.91)*.08*(1-THREE.MathUtils.smoothstep(r,8,11)));
+    floorColors.push(...bedColor.copy(trench).lerp(shallows,THREE.MathUtils.smoothstep(r,4,10.9))
+      .multiplyScalar(.84+.13*Math.cos(x*1.7-z*.9)).toArray());
+  }
+  bottom.computeVertexNormals();
+  bottom.setAttribute('color',new THREE.Float32BufferAttribute(floorColors,3));
+  const basin=mesh(bottom,new THREE.MeshStandardMaterial({vertexColors:true,bumpMap:wetRock,bumpScale:.21,roughness:.89,
+    emissive:0x142331,emissiveIntensity:.83}),GX,0,CZ,gG);
+  basin.name='Fondale profondo del lago';
   // pareti di cristalli di sale (InstancedMesh)
   {
     const pos = [];
@@ -1617,7 +1644,7 @@ export function buildWorld(scene, data, hooks) {
     const pebble = new THREE.Object3D();
     for (let i = 0; i < pebbles.count; i++) {
       const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0, 1)) * 10.6;
-      pebble.position.set(GX + Math.cos(a) * r, -0.02, CZ + Math.sin(a) * r);
+      pebble.position.set(GX + Math.cos(a) * r, lakeDepth(r)+0.098, CZ + Math.sin(a) * r);
       pebble.scale.set(rnd(0.08, 0.22), rnd(0.04, 0.07), rnd(0.08, 0.20));
       pebble.rotation.y = rnd(0, Math.PI);
       pebble.updateMatrix(); pebbles.setMatrixAt(i, pebble.matrix);
@@ -1629,27 +1656,26 @@ export function buildWorld(scene, data, hooks) {
   add({ id: 's-sale', name: 'La parete che brilla', pos: [GX - 12.4, 1.4, CZ + 4], radius: 2.2, secret: 'sale', markerY: 2.4, desc: 'Sale che brilla di luce propria.',
     open: () => [h('h2', {}, 'Il lago di cristallo'), h('p', {}, 'Le pareti brillano: migliaia di piccoli cristalli, come il mare di notte quando ci passa sopra una lampara. Il soffitto è così alto che le torce non ci arrivano.'),
       h('p', {}, 'Giulia sfiora la parete e, per abitudine, si porta la punta del dito alla lingua, come fa con gli scogli.'), h('p', { class: 'quote' }, '«È sale. Sale che brilla di luce propria.»')] });
-  // il lago, fermo e limpido: si cammina sull'acqua
-  const lakeTex = canvasTex(256, 256, (g, w, hh) => {
-    const gradient = g.createRadialGradient(w / 2, hh / 2, 0, w / 2, hh / 2, w / 2);
-    gradient.addColorStop(0, 'rgba(58,125,170,.82)');
-    gradient.addColorStop(0.65, 'rgba(73,170,196,.67)');
-    gradient.addColorStop(0.94, 'rgba(134,211,217,.40)');
-    gradient.addColorStop(1, 'rgba(134,211,217,0)');
-    g.fillStyle = gradient; g.fillRect(0, 0, w, hh);
+  // Acqua quasi immobile: trasparente dall'alto, riflettente di sbieco.
+  const lakeNormals=seaRipples.clone();
+  lakeNormals.repeat.set(3.2,2.6);lakeNormals.needsUpdate=true;
+  const lakeGlass=new THREE.MeshPhysicalMaterial({
+    color:0x7dbccd, normalMap:lakeNormals, normalScale:new THREE.Vector2(.11,.11),
+    roughness:.096, metalness:.02, clearcoat:.56, clearcoatRoughness:.11,
+    emissive:0x224660,emissiveIntensity:.38, transparent:true,opacity:.26,depthWrite:false
   });
-  const lake = mesh(new THREE.CircleGeometry(11, 48), new THREE.MeshStandardMaterial({
-    map: lakeTex, bumpScale: 0.045, roughness: 0.34,
-    emissive: 0x153b55, transparent: true, opacity: 0.79, depthWrite: false,
-  }), GX, 0.02, CZ, gG);
-  lake.rotation.x = -Math.PI / 2;
-  const ripples = wetRock.clone();
-  ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
-  ripples.repeat.set(4, 3);
-  lake.material.bumpMap = ripples;
-  animated.push(t => {
-    if (gG.visible) ripples.offset.set((t * 0.035) % 1, (t * 0.024) % 1);
-  });
+  lakeGlass.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float grazing = pow(1.0 - max(0.0, dot(normalize(vViewPosition), normal)), 3.1);
+      diffuseColor.a = mix(diffuseColor.a, 0.72, grazing);
+      #include <opaque_fragment>
+    `);
+  };
+  const lake=mesh(new THREE.CircleGeometry(11,80),lakeGlass,GX,0.013,CZ,gG);
+  lake.name='Superficie trasparente del lago';
+  lake.rotation.x=-Math.PI/2;
+  lake.userData.noShadow=true;
+  animated.push(t=>{if(gG.visible) lakeNormals.offset.set((t*.011)%1,(t*.007)%1);});
   const caveLight = new THREE.PointLight(0x9fd8ff, 14, 26, 1.3); caveLight.position.set(GX, 6, CZ); gG.add(caveLight);
   // l'isola, poco più grande di una barca, con le quattro pietre in cerchio
   mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.5, 9), lam(0x5a5450), GX, -0.2, CZ, gG);
@@ -2429,7 +2455,7 @@ export function buildWorld(scene, data, hooks) {
     points: {
       grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 2.4, z: 7, yaw: Math.PI },
     },
-    marcoBoat, dolphins, stones, sea, CAMMINI, apertura,
+    marcoBoat, dolphins, stones, sea, caveExteriorSea, CAMMINI, apertura,
     // attrezzi per costruire le attività e i nuovi luoghi negli altri moduli
     kit: { createGull, flapGull, mesh, lam, glow, box, canvasTex, sign, halo, haloTex, add, npc, solid, solidR, edge, animated, gM, gG, gL, islandMat, islandUnder, saltWhite, LX, GX, CZ, GXL, GZ, BX, BZ, PX, AX, AZ },
     get archOpen() { return stoneCollected(); },

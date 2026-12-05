@@ -70,28 +70,41 @@ export function createFX(renderer, scene, camera, opts) {
   const shadowsOn = quality === 'alta';
   if (shadowsOn) setShadows(true);
 
-  // Il mare di Marechiaro che riflette il cielo (solo qualità alta).
-  let water = null;
+  // Le due coste condividono la resa del mare, anche quando si cambia qualità.
+  const seas = new Map();
+  let normals;
   function makeWater(oldSea) {
-    if (quality !== 'alta' || !oldSea) return;
-    const geo = new THREE.PlaneGeometry(700, 360);
-    water = new Water(geo, {
-      textureWidth: 512, textureHeight: 512, waterNormals: waterNormals(),
-      sunDirection: new THREE.Vector3(22, 40, -60).normalize(), sunColor: 0xfff2d8,
-      waterColor: 0x1e617f, distortionScale: 1.55, fog: true, alpha: 1,
+    if (!oldSea) return;
+    if (!seas.has(oldSea)) seas.set(oldSea,null);
+    if (quality !== 'alta' || seas.get(oldSea)) return;
+    const {width,height}=oldSea.geometry.parameters;
+    const cave=oldSea.userData.caveCoast;
+    const water=new Water(new THREE.PlaneGeometry(width,height),{
+      textureWidth:512, textureHeight:512, waterNormals:(normals ??= waterNormals()),
+      sunDirection:new THREE.Vector3(22,40,cave?60:-60).normalize(),sunColor:0xfff2d8,
+      waterColor:0x1e617f,distortionScale:1.55,fog:true,alpha:1
     });
-    // meno specchio e più blu: il mare di Marechiaro ad agosto, che brilla
-    water.material.fragmentShader = water.material.fragmentShader
+    const depthAxis=cave ? '(36.0 - worldPosition.z)' : 'worldPosition.z';
+    water.material.fragmentShader=water.material.fragmentShader
       .replace('float rf0 = 0.3;', 'float rf0 = 0.03;')
       .replace('reflectionSample * 0.9', 'reflectionSample * 0.5 * mix(vec3(1.0), waterColor * 3.2, 0.55)')
-      .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 nearColor = vec3(0.055, 0.32, 0.295); vec3 depthTint = mix(waterColor, nearColor, smoothstep(-62.0, 8.0, worldPosition.z)); vec3 scatter = (0.63 + 0.37 * max(0.0, dot(surfaceNormal, eyeDirection))) * depthTint;');
-    water.rotation.x = -Math.PI / 2;
+      .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;',
+        `vec3 nearColor = vec3(0.055, 0.32, 0.295); vec3 depthTint = mix(waterColor, nearColor, smoothstep(-62.0, 8.0, ${depthAxis})); vec3 scatter = (0.63 + 0.37 * max(0.0, dot(surfaceNormal, eyeDirection))) * depthTint;`);
+    water.rotation.x=-Math.PI/2;
     water.position.copy(oldSea.position).setY(-0.32);
-    water.material.uniforms.size.value = 3.8;
-    water.userData.noShadow = true;
+    water.material.uniforms.size.value=3.8;
+    water.userData.noShadow=true;
     oldSea.parent.add(water);
-    oldSea.visible = false;
-    oldSea.userData.replaced = true;
+    oldSea.visible=false;
+    seas.set(oldSea,water);
+  }
+  function showReflections(on) {
+    for(const [oldSea,reflection] of seas){
+      if(on && !reflection) makeWater(oldSea);
+      const water=seas.get(oldSea);
+      if(water) water.visible=on;
+      oldSea.visible=!on || !water;
+    }
   }
 
   function resize() { composer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); bloom.resolution.set(innerWidth, innerHeight); }
@@ -104,7 +117,7 @@ export function createFX(renderer, scene, camera, opts) {
     // dt per scendere di qualità da soli se il dispositivo fatica
     // una sola luce del sole proietta ombre: quella del luogo in cui ti trovi
     render(dt, focus, group, frameTime = dt) {
-      if (water && water.parent && water.parent.visible) water.material.uniforms.time.value += dt * 0.55;
+      for (const water of seas.values()) if (water?.visible && water.parent?.visible) water.material.uniforms.time.value += dt * 0.55;
       if (renderer.shadowMap.enabled && focus) for (const { light, off } of suns) {
         const want = !group || light.parent === group;
         if (light.castShadow !== want) light.castShadow = want;
@@ -114,7 +127,7 @@ export function createFX(renderer, scene, camera, opts) {
       if (frameTime > 0.045) slow++; else slow = Math.max(0, slow - 1);
       if (slow > 120) {
         slow = 0;
-        if (quality === 'alta') { quality = 'media'; setShadows(false); if (water) { water.visible = false; water.parent.children.forEach(c => { if (c.userData.replaced) c.visible = true; }); } }
+        if (quality === 'alta') { quality = 'media'; setShadows(false); showReflections(false); }
         else if (quality === 'media') { quality = 'bassa'; useComposer = false; }
       }
       if (useComposer) composer.render(); else renderer.render(scene, camera);
@@ -123,6 +136,6 @@ export function createFX(renderer, scene, camera, opts) {
     // personaggi aggiunti dopo: proiettano ombra anche loro
     cast(obj) { if (!renderer.shadowMap.enabled) return; obj.traverse(o => { if (o.isMesh && !o.material.transparent && (o.material.isMeshStandardMaterial || o.material.isMeshLambertMaterial)) o.castShadow = true; }); },
     // per le riprese dei video
-    setQuality(q) { quality = q; useComposer = q !== 'bassa'; setShadows(q === 'alta'); if (water) { water.visible = q === 'alta'; water.parent.children.forEach(c => { if (c.userData.replaced) c.visible = q !== 'alta'; }); } },
+    setQuality(q) { quality = q; useComposer = q !== 'bassa'; setShadows(q === 'alta'); showReflections(q === 'alta'); },
   };
 }
