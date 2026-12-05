@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612051940';
-import { h, wrapText } from './util.js?v=202612051940';
-import { Avatar } from './avatars.js?v=202612051940';
-import { drawRune } from './secrets.js?v=202612051940';
+import { AVATARS } from './config.js?v=202612052111';
+import { h, wrapText } from './util.js?v=202612052111';
+import { Avatar } from './avatars.js?v=202612052111';
+import { drawRune } from './secrets.js?v=202612052111';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -197,8 +197,9 @@ export function buildWorld(scene, data, hooks) {
     }
     return villageProfile[villageProfile.length - 1][axis];
   }
+  const terraceY = 11.25;
   function villageGround(x, z) {
-    if (z >= 51.8 && z <= 56.15 && x >= -2.55 && x <= 8.25) return 11.25;
+    if (z >= 51.8 && z <= 58.2 && x >= -2.55 && x <= 10.65) return terraceY;
     if (z >= 17.7 && z < 52.15 && Math.abs(x - villageLine(z, 2)) <= 2.13) return villageLine(z, 1);
     return null;
   }
@@ -215,7 +216,7 @@ export function buildWorld(scene, data, hooks) {
   const villageCameraBlockers = [];
   areas.push(
     { id: 'via-del-forno', x0: -11.9, x1: 1.8, z0: 16.35, z1: 19.48 },
-    { id: 'piazzetta-alta', x0: -2.55, x1: 8.25, z0: 51.65, z1: 56.15 }
+    { id: 'piazzetta-alta', x0: -2.55, x1: 10.55, z0: 51.65, z1: 58.0 }
   );
   for (let z = 18.0; z <= 52.2; z += 0.34) {
     const x = villageLine(z, 2);
@@ -330,8 +331,17 @@ export function buildWorld(scene, data, hooks) {
   });
   caps.name = 'Pietre di copertura dei muretti';
   gM.add(caps);
-  streetSlab('Piazzetta della casa di Marco', -2.55, 8.25, 51.8, 56.15, 11.257, 11.257);
-  box(10.8, 2.6, 4.35, lam(0x9d8b72), 2.85, 9.945, 53.975, gM).userData.ground = true;
+  streetSlab('Piazzetta e cortile della casa di Marco', -2.55, 10.65, 51.8, 58.2, terraceY + 0.008, terraceY + 0.008);
+  const terraceRing = z => [[-2.61,4.0,z],[10.78,4.0,z],[10.78,terraceY,z],[-2.61,terraceY,z]];
+  villageCameraBlockers.push(stoneSection('Basamento della terrazza nella collina',
+    terraceRing(51.79),terraceRing(58.25),retainingStone));
+  // Radice rocciosa inclinata: il cortile emerge dal versante sopra il mare.
+  const spur = new THREE.IcosahedronGeometry(1,2);
+  const spurMaterial = new THREE.MeshStandardMaterial({ color:0x817561, flatShading:true, roughness:0.94 });
+  for (const [x,y,z,sx,sy,sz] of [[5,5.3,56.9,6.7,5.65,5.1],[9.4,6.2,56.3,4.8,5.0,5.2],[1.3,5.3,55.6,4.25,4.7,4.6]]) {
+    const rock = mesh(spur,spurMaterial,x,y,z,gM);
+    rock.scale.set(sx,sy,sz); rock.rotation.y = z;
+  }
 
   // Versante roccioso continuo dalle scogliere alla cresta; lascia aperta la gola della strada.
   function coastHeight(x, z) {
@@ -341,8 +351,10 @@ export function buildWorld(scene, data, hooks) {
     const distance = Math.abs(x - villageLine(z, 2));
     const spread = THREE.MathUtils.smoothstep(distance, 2.15, 20);
     const inland = THREE.MathUtils.smoothstep(z, 17, 58);
-    return villageLine(z, 1) - 0.65 + spread *
+    const raw = villageLine(z, 1) - 0.65 + spread *
       (inland * 5 + Math.sin(x * 0.19 + z * 0.17) * 1.55 + Math.cos(z * 0.35 - x * 0.15) * 1.25);
+    if (z >= 51 && z <= 59 && x >= 9 && x <= 13) return THREE.MathUtils.lerp(terraceY-0.18,raw,THREE.MathUtils.smoothstep(x,10.5,13));
+    return raw;
   }
   const villageTerrain = [];
   for (const side of [-1, 1]) {
@@ -351,7 +363,7 @@ export function buildWorld(scene, data, hooks) {
     const across = 22, rows = 38;
     for (let row = 0; row <= rows; row++) for (let col = 0; col <= across; col++) {
       const z = 18.95 + row * 1.05;
-      const gap = z >= 51.0 && side > 0 ? 8.75 : 2.18;
+      const gap = z >= 51.0 && side > 0 ? 11.0 - villageLine(z, 2) : 2.18;
       const edgeX = villageLine(z, 2) + side * gap;
       const spread = col / across;
       const x = THREE.MathUtils.lerp(edgeX, side * (55 - row * 0.51), spread)
@@ -409,6 +421,28 @@ export function buildWorld(scene, data, hooks) {
     const material = white.clone(); material.color.setHex(color); return material;
   });
   const shutter = lam(0x3f7a52), shutterOpen = lam(0x2f5a3c), win = lam(0x3a4658);
+  const balconyBlooms = [];
+  function flowerBox(x,y,z,planterWidth = 0.72) {
+    box(planterWidth,0.19,0.24,lam(0xa56649),x,y,z,gM);
+    box(planterWidth-0.056,0.04,0.185,lam(0x575542),x,y+0.089,z,gM);
+    for (let i=0;i<5;i++) {
+      const px=x+(i-2)*planterWidth*0.16, pz=z+Math.sin(i*2.7)*0.07;
+      balconyBlooms.push([px,y+0.14+i%3*0.054,pz,i%4]);
+    }
+  }
+  const sill = lam(0xc9bb9e);
+  function trimmedWindow(x,y,z,width,height,innerGlass,parent = gM) {
+    const slat = lam(0x634936);
+    const pane = box(width,height,0.025,innerGlass,x,y,z,parent);
+    for (const side of [-1,1]) {
+      box(0.055,height+0.11,0.09,slat,x+side*width/2,y,z,parent);
+      box(width+0.1,0.058,0.09,slat,x,y+side*height/2,z,parent);
+    }
+    box(width,0.031,0.057,slat,x,y,z,parent);
+    box(0.033,height,0.057,slat,x,y,z,parent);
+    box(width+0.17,0.083,0.23,sill,x,y-height/2-0.045,z-0.038,parent);
+    return pane;
+  }
   for (let i = 0; i < 8; i++) {
     const rowZ = 22 + i * 4, span = 47 - i * 2.95;
     for (let x = -span; x < span; x += srnd(5, 8)) {
@@ -437,7 +471,16 @@ export function buildWorld(scene, data, hooks) {
       } else {
         box(w + 0.2, 0.18, d + 0.2, roof, x, yy + hh + 0.09, zz, gM);
       }
-      for (let fx = x - w / 2 + 0.9; fx < x + w / 2 - 0.6; fx += 1.5) { const fy = yy + hh * 0.62; box(0.55, 0.8, 0.05, win, fx, fy, zz - d / 2 - 0.02, gM); box(0.28, 0.82, 0.06, shutter, fx - 0.42, fy, zz - d / 2 - 0.03, gM); box(0.28, 0.82, 0.06, shutterOpen, fx + 0.42, fy, zz - d / 2 - 0.03, gM); }
+      const faceZ = zz - d/2;
+      box(0.96,2.1,0.11,lam(0xc5b394),x,yy+1.05,faceZ-0.051,gM);
+      box(0.81,1.98,0.12,shutterOpen,x,yy+0.99,faceZ-0.095,gM);
+      box(0.99,0.085,0.29,sill,x,yy+0.04,faceZ-0.19,gM);
+      for (let fx = x - w/2 + 0.83; fx < x + w/2 - 0.64; fx += 1.5) {
+        const fy = yy + hh * 0.72;
+        trimmedWindow(fx,fy,faceZ-0.045,0.57,0.81,win);
+        for (const side of [-1,1]) box(0.23,0.81,0.06,side<0 ? shutter : shutterOpen,fx+side*0.44,fy,faceZ-0.062,gM);
+        if ((i + Math.round(fx)) % 3 !== 0) flowerBox(fx,fy-0.45,faceZ-0.19);
+      }
     }
   }
   // Fiori tra le case, ancorati al triangolo di terreno sottostante.
@@ -473,22 +516,118 @@ export function buildWorld(scene, data, hooks) {
   petals.name = 'Fiori selvatici vicino alle case';
   petals.userData.noShadow = stems.userData.noShadow = true;
   gM.add(stems,petals);
-  // Casa bianca in cima alla salita, con le persiane verdi accostate.
-  const upperX = 5.6, upperZ = 56.0, upperBase = villageLine(56, 1);
-  villageCameraBlockers.push(box(4.5, 3.9, 3.2, white, upperX, upperBase + 1.95, upperZ, gM));
-  box(4.72, 0.19, 3.47, roof, upperX, upperBase + 3.96, upperZ, gM);
-  box(0.92, 1.99, 0.09, lam(0x574234), upperX, upperBase + 1.0, upperZ - 1.63, gM);
-  for (const side of [-1, 1]) {
-    const x = upperX + side * 1.32;
-    box(0.87, 0.95, 0.075, win, x, upperBase + 2.47, upperZ - 1.64, gM);
-    box(0.77, 0.96, 0.09, shutter, x, upperBase + 2.47, upperZ - 1.69, gM);
-    box(0.98, 0.095, 0.23, lam(0xb9a892), x, upperBase + 1.98, upperZ - 1.69, gM);
+  // Casa di Marco: portico, aperture nella muratura e cucina visitabile.
+  {
+    const x = 5.6, front = 54.42, back = 57.84, y = terraceY, h = 2.9;
+    const left = 2.94, right = 8.26, doorHalf = 0.83;
+    const frame = lam(0x435f44), oak = lam(0x8c6449);
+    const cottage = new THREE.Group(); gM.add(cottage);
+    cottage.name = 'Casa di Marco e cucina';
+    const pane = new THREE.MeshPhongMaterial({ color:0xd9e6d9, transparent:true, opacity:0.14,
+      shininess:130, depthWrite:false, side:THREE.DoubleSide });
+    function masonry(a,b,low,high,z) {
+      villageCameraBlockers.push(box(b-a,high-low,0.25,white,(a+b)/2,y+(low+high)/2,z,cottage));
+    }
+    const windows = [x-1.72,x+1.72], half = 0.51;
+    for (const [a,b] of [[left,windows[0]-half],[windows[0]+half,x-doorHalf],[x+doorHalf,windows[1]-half],[windows[1]+half,right]]) {
+      masonry(a,b,0,h,front);
+      solid((a+b)/2,front,b-a,0.25);
+    }
+    for (const wx of windows) {
+      masonry(wx-half,wx+half,0,0.91,front);
+      masonry(wx-half,wx+half,2.11,h,front);
+      solid(wx,front,half*2,0.25);
+      trimmedWindow(wx,y+1.51,front-0.04,half*2,1.19,pane,cottage);
+      for (const side of [-1,1]) {
+        const shutter = box(0.30,1.11,0.058,frame,wx+side*0.68,y+1.51,front-0.16,cottage);
+        shutter.rotation.y = side*0.29;
+      }
+      flowerBox(wx,y+0.84,front-0.23,0.94);
+    }
+    masonry(x-doorHalf,x+doorHalf,2.22,h,front);
+    masonry(left,right,0,h,back);
+    solid(x,back,right-left,0.25);
+    for (const sx of [left+0.125,right-0.125]) {
+      villageCameraBlockers.push(box(0.25,h,back-front,white,sx,y+h/2,(front+back)/2,cottage));
+      solid(sx,(front+back)/2,0.25,back-front);
+    }
+    const ridge = 0.66, halfRoof = 1.88;
+    for (const side of [-1,1]) {
+      box(5.62,0.16,Math.hypot(halfRoof,ridge),roof,x,y+h+ridge/2,(front+back)/2+side*halfRoof/2,cottage)
+        .rotation.x = side*Math.atan2(ridge,halfRoof);
+      const gable = new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,-1.72,0,ridge,0,0,0,1.72],3));
+      gable.computeVertexNormals();
+      mesh(gable,lam(0xe4ddcd,{side:THREE.DoubleSide}),side<0?left:right,y+h,(front+back)/2,cottage);
+    }
+    villageCameraBlockers.push(box(5.35,0.13,3.55,oak,x,y+h-0.09,(front+back)/2,cottage));
+    box(4.99,0.018,3.14,new THREE.MeshStandardMaterial({map:streetTex,color:0xcc9b77,roughness:0.91}),x,y+0.016,(front+back)/2,cottage);
+    for (const side of [-1,1]) box(0.083,2.24,0.33,oak,x+side*doorHalf,y+1.12,front,cottage);
+    box(1.76,0.095,0.29,oak,x,y+2.21,front,cottage);
+    const door = new THREE.Group(); cottage.add(door);
+    door.position.set(x-doorHalf+0.035,y,front-0.045);
+    door.rotation.y = -1.65;
+    box(1.48,2.14,0.075,frame,0.74,1.07,0,door);
+    for (let i=0;i<4;i++) box(0.022,1.93,0.012,lam(0x2d4633),0.28+i*0.30,1.07,-0.041,door);
+    mesh(new THREE.SphereGeometry(0.045,9,7),lam(0xc89b54),1.34,1.03,-0.058,door);
+    solid(x-doorHalf+0.08,front+0.68,0.12,1.42);
+
+    // Lavello, credenza e fornelli lungo le pareti; resta spazio per girare attorno al tavolo.
+    const counterX = 7.30, counterZ = 57.23;
+    box(1.43,0.83,0.58,frame,counterX,y+0.415,counterZ,cottage);
+    box(1.48,0.079,0.63,sill,counterX,y+0.87,counterZ,cottage);
+    solid(counterX,counterZ,1.50,0.61);
+    box(0.43,0.035,0.33,lam(0x667678),7.58,y+0.917,counterZ,cottage);
+    mesh(new THREE.TorusGeometry(0.095,0.015,6,12,Math.PI),lam(0xa4a3a0),7.60,y+1.01,counterZ+0.12,cottage);
+    box(0.69,0.81,0.58,lam(0x4a4b43),3.62,y+0.405,57.22,cottage);
+    solid(3.62,57.22,0.69,0.58);
+    mesh(new THREE.CylinderGeometry(0.125,0.104,0.14,12),lam(0x87513d),3.64,y+0.89,57.22,cottage);
+    box(1.14,0.085,0.66,oak,x,y+0.75,54.99+0.85,cottage);
+    for (const sx of [-1,1]) for (const sz of [-1,1]) box(0.067,0.72,0.067,oak,x+sx*0.47,y+0.36,55.84+sz*0.24,cottage);
+    solid(x,55.84,1.14,0.66);
+    mesh(new THREE.SphereGeometry(0.145,12,8),lam(0xe1c38f),x-0.28,y+0.82,55.84,cottage).scale.y=0.27;
+    for(const z of [55.13,55.68]) box(0.58,0.052,0.13,oak,8.04,y+1.54,z,cottage);
+    const light = new THREE.PointLight(0xffd49b,4.5,6.3,1.8);
+    light.position.set(x,y+2.49,56.20); cottage.add(light);
+
+    const mother = npc('mamma-marco',6.73,56.51,0,{parent:gM,y});
+    mother.g.name = 'Mamma di Marco in cucina';
+    solidR(6.73,56.51,0.25);
+    add({id:'casa-marco',name:'La casa di Marco',pos:[x,y+1.02,front-0.47],radius:1.55,markerY:y+2.43,
+      open:()=>[h('h2',{},'La casa di Marco'),h('p',{},'Dalla piazzetta si vede il porto. La porta è aperta, e dalla cucina arriva il rumore delle stoviglie.')]});
+    add({id:'mamma-marco',name:'La mamma di Marco',pos:[6.73,y+1.25,56.51],radius:1.24,markerY:y+1.83,
+      open:()=>[h('h2',{},'La mamma di Marco'),h('p',{},'«Marco, prima di tornare al molo, fermati un momento. Ho appena messo in tavola.»')]});
+
+    const pot = lam(0xa76043);
+    for (const [px,pz] of [[2.3,53.79],[8.95,53.68],[9.65,56.92],[1.00,54.77]]) {
+      mesh(new THREE.CylinderGeometry(0.27,0.20,0.37,11),pot,px,y+0.185,pz,gM);
+      solidR(px,pz,0.27);
+      for (let i=0;i<8;i++) {
+        const a=i*2.4;
+        balconyBlooms.push([px+Math.cos(a)*0.17,y+0.40+i%4*0.055,pz+Math.sin(a)*0.17,i%4]);
+      }
+    }
+    for (const [a,b] of [[-2.48,-1.76],[7.95,10.58]]) {
+      box(b-a,0.58,0.36,retainingStone,(a+b)/2,y+0.29,51.92,gM);
+      solid((a+b)/2,51.92,b-a,0.36);
+    }
+    box(1.39,0.10,0.38,oak,9.49,y+0.43,55.11,gM);
+    for (const px of [8.98,10]) box(0.12,0.43,0.33,retainingStone,px,y+0.215,55.11,gM);
+    solid(9.49,55.11,1.39,0.38);
   }
-  solid(upperX, upperZ, 4.5, 3.2);
-  add({ id: 'casa-marco', name: 'La casa di Marco', pos: [upperX, upperBase + 1.02, upperZ - 1.7], radius: 2.05,
-    markerY: upperBase + 2.7, desc: 'La casa bianca con le persiane verdi, in cima alla collina.',
-    open: () => [h('h2', {}, 'La casa di Marco'),
-      h('p', {}, 'Le persiane verdi sono accostate per tenere fuori il caldo. Voltandoti verso il mare, da quassù puoi vedere il molo e la barca di Marco.')] });
+  const geraniums = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
+    new THREE.MeshStandardMaterial({roughness:0.87}),balconyBlooms.length*2);
+  const blossom = new THREE.Object3D(), blossomColor = new THREE.Color();
+  balconyBlooms.forEach(([x,y,z,tone],i) => {
+    blossom.position.set(x,y-0.08,z); blossom.scale.set(0.102,0.083,0.087); blossom.updateMatrix();
+    geraniums.setMatrixAt(2*i,blossom.matrix);
+    geraniums.setColorAt(2*i,blossomColor.setHex(0x597141));
+    blossom.position.set(x,y,z); blossom.scale.set(0.077,0.052,0.075); blossom.updateMatrix();
+    geraniums.setMatrixAt(2*i+1,blossom.matrix);
+    geraniums.setColorAt(2*i+1,blossomColor.setHex([0xbc4466,0xe27088,0xe5c0af,0xac4752][tone]));
+  });
+  geraniums.name = 'Gerani sui davanzali e nel cortile';
+  geraniums.userData.noShadow = true;
+  gM.add(geraniums);
 
   // Anatomia condivisa dai tursiopi della traversata e da quelli al largo.
   const dolphinSections = [
