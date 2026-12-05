@@ -235,6 +235,30 @@ export function buildWorld(scene, data, hooks) {
     road.userData.ground = true;
     villageStreets.push(road);
   }
+  // Sezione chiusa: le facce laterali hanno UV indipendenti e pietra su tutti i lati.
+  function stoneSection(name, front, back, material) {
+    const positions = [], uv = [], faces = [];
+    const length = Math.hypot(back[0][0] - front[0][0], back[0][2] - front[0][2]);
+    for (let i = 0; i < 6; i++) {
+      const corners = i < 4
+        ? [front[i], back[i], front[(i + 1) % 4], back[(i + 1) % 4]]
+        : (i === 4 ? front : back).map((_, j, ring) => ring[[0, 1, 3, 2][j]]);
+      const v = positions.length / 3;
+      positions.push(...corners.flat());
+      const width = i < 4 ? length : 0.6;
+      const height = Math.hypot(...corners[2].map((value, j) => value - corners[0][j]));
+      uv.push(0,0,width * 0.76,0,0,height * 0.82,width * 0.76,height * 0.82);
+      faces.push(v,v+1,v+2,v+2,v+1,v+3);
+    }
+    const geo = new THREE.BufferGeometry().setIndex(faces);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+    geo.computeVertexNormals();
+    const stone = mesh(geo, material, 0, 0, 0, gM);
+    stone.name = name;
+    stone.userData.ground = true;
+    return stone;
+  }
   const streetTex = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#6e665a'; g.fillRect(0, 0, w, h);
     const colors = ['#b4a694','#aea08c','#bdb09d','#9e9385','#c6b7a3','#a99d8d'];
@@ -251,22 +275,61 @@ export function buildWorld(scene, data, hooks) {
   streetTex.anisotropy = 4;
   const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.035, roughness: 0.91 });
   streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
-  const retainingStone = new THREE.MeshStandardMaterial({ map: streetTex, color: 0xb5a490, side: THREE.DoubleSide, roughness: 0.94 });
+  const dryStoneTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#514b42'; g.fillRect(0,0,w,h);
+    const minerals = ['#9b8c76','#c0b49e','#a49a87','#807763','#b1a593','#948977'];
+    for (let row = 0; row < 7; row++) for (let col = -1; col <= 5; col++) {
+      const x = col * 51 + row % 2 * 24, y = row * 37;
+      const color = (row * 17 + ((col + 6) % 5) * 11) % minerals.length;
+      g.fillStyle = minerals[color]; g.beginPath();
+      g.moveTo(x + 2,y + 7); g.lineTo(x + 13,y + 2); g.lineTo(x + 43,y + 3);
+      g.lineTo(x + 49,y + 10); g.lineTo(x + 46,y + 30);
+      g.lineTo(x + 34,y + 35); g.lineTo(x + 4,y + 32); g.closePath(); g.fill();
+      g.fillStyle = '#fff0d557'; g.fillRect(x + 13,y + 5,28,2);
+      for (let n = 0; n < 34; n++) {
+        g.fillStyle = n % 2 ? '#f5e8cc32' : '#5146324d';
+        g.fillRect(x + 6 + (n * 17 + row) % 37,y + 8 + n * 11 % 21,1 + n % 3,1);
+      }
+    }
+  });
+  dryStoneTex.wrapS = dryStoneTex.wrapT = THREE.RepeatWrapping;
+  const retainingStone = new THREE.MeshStandardMaterial({
+    map: dryStoneTex, bumpMap: dryStoneTex, bumpScale: 0.072, side: THREE.DoubleSide, roughness: 0.93
+  });
+  const coping = [];
   for (let i = 1; i < villageProfile.length - 1; i++) {
     const [z0, y0, x0] = villageProfile[i - 1], [z1,y1,x1] = villageProfile[i];
     streetSlab('Salita di Marechiaro', x0 - 2.13, x0 + 2.13, z0, z1, y0 + 0.009, y1 + 0.009, x1 - x0);
+    const base = (x,y,z) => [[x-2.22,y-1.6,z],[x+2.22,y-1.6,z],[x+2.22,y-0.007,z],[x-2.22,y-0.007,z]];
+    villageCameraBlockers.push(stoneSection('Basamento della salita',base(x0,y0,z0),base(x1,y1,z1),retainingStone));
+    // Il varco iniziale lascia libero il passaggio fra il forno e il molo.
+    if (z1 <= 19.48) continue;
     for (const side of [-1, 1]) {
-      const offset = side * 2.2;
-      const wall = new THREE.BufferGeometry().setIndex([0,2,1,1,2,3]);
-      wall.setAttribute('position', new THREE.Float32BufferAttribute([
-        x0+offset,y0-0.8,z0, x1+offset,y1-0.8,z1,
-        x0+offset,y0+0.58,z0, x1+offset,y1+0.58,z1
-      ], 3));
-      wall.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,(z1-z0)*0.4,0,0,0.55,(z1-z0)*0.4,0.55],2));
-      wall.computeVertexNormals();
-      villageCameraBlockers.push(mesh(wall, retainingStone, 0, 0, 0, gM));
+      const wall = (x,y,z) => [
+        [x + side*1.94,y-1.35,z],[x + side*2.50,y-1.35,z],
+        [x + side*2.48,y+0.58,z],[x + side*2.02,y+0.58,z]
+      ];
+      villageCameraBlockers.push(stoneSection('Muretto in pietra a secco',wall(x0,y0,z0),wall(x1,y1,z1),retainingStone));
+      const count = Math.ceil(Math.hypot(z1-z0,x1-x0) / 0.46);
+      for (let j = 0; j < count; j++) {
+        const t = (j + 0.5) / count;
+        coping.push([THREE.MathUtils.lerp(x0,x1,t) + side*2.24, THREE.MathUtils.lerp(y0,y1,t)+0.58,
+          THREE.MathUtils.lerp(z0,z1,t), Math.atan2(x1-x0,z1-z0)]);
+      }
     }
   }
+  const capGeo = new THREE.IcosahedronGeometry(1,1);
+  const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }),coping.length);
+  const capStone = new THREE.Object3D(), capColor = new THREE.Color();
+  coping.forEach(([x,y,z,angle],i) => {
+    capStone.position.set(x,y,z);
+    capStone.rotation.set(Math.sin(i)*0.12,angle+Math.cos(i)*0.2,0);
+    capStone.scale.set(0.27+i%4*0.012,0.10+i%3*0.014,0.26+i%5*0.011);
+    capStone.updateMatrix(); caps.setMatrixAt(i,capStone.matrix);
+    caps.setColorAt(i,capColor.setHex([0xa89b86,0xb7aa95,0x958975,0xa29a8d][i%4]));
+  });
+  caps.name = 'Pietre di copertura dei muretti';
+  gM.add(caps);
   streetSlab('Piazzetta della casa di Marco', -2.55, 8.25, 51.8, 56.15, 11.257, 11.257);
   box(10.8, 2.6, 4.35, lam(0x9d8b72), 2.85, 9.945, 53.975, gM).userData.ground = true;
 
@@ -278,6 +341,7 @@ export function buildWorld(scene, data, hooks) {
     return villageLine(z, 1) - 0.65 + spread *
       (inland * 5 + Math.sin(x * 0.19 + z * 0.17) * 1.55 + Math.cos(z * 0.35 - x * 0.15) * 1.25);
   }
+  const villageTerrain = [];
   for (const side of [-1, 1]) {
     const positions = [], colors = [], indices = [];
     const grit = new THREE.Color(0x8b7b63), shrub = new THREE.Color(0x68704d);
@@ -306,6 +370,7 @@ export function buildWorld(scene, data, hooks) {
     const ground = mesh(coast, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96 }), 0, 0, 0, gM);
     ground.userData.ground = true;
     villageCameraBlockers.push(ground);
+    villageTerrain.push(ground);
     const cliffs = new THREE.IcosahedronGeometry(1, 1);
     const coastalRock = new THREE.MeshStandardMaterial({ color: 0x8f8475, roughness: 0.86, flatShading: true });
     for (let i = 0; i < 14; i++) {
@@ -348,7 +413,10 @@ export function buildWorld(scene, data, hooks) {
       if (Math.abs(x - villageLine(zz, 2)) < (i === 0 ? 13 : i >= 7 ? 12 : 6.7)) continue;
       const w = srnd(3.3, 4.65), hh = srnd(3.8, 6.4), d = 3.4;
       const yy = coastHeight(x, zz) - 0.6;
-      box(w, hh, d, facades[(i * 3 + Math.abs(Math.round(x))) % facades.length], x, yy + hh / 2, zz, gM); houses.push({ x, w, hh, yy, zz, d });
+      box(w, 1.65, d, retainingStone, x, yy - 0.792, zz, gM);
+      const facade = box(w, hh, d, facades[(i * 3 + Math.abs(Math.round(x))) % facades.length], x, yy + hh / 2, zz, gM);
+      if (Math.abs(x - villageLine(zz, 2)) < 10) villageCameraBlockers.push(facade);
+      houses.push({ x, w, hh, yy, zz, d });
       const pitched = srnd(0, 1) < 0.63;
       if (pitched) {
         const rise = 0.69, half = d * 0.5 + 0.13;
@@ -369,6 +437,39 @@ export function buildWorld(scene, data, hooks) {
       for (let fx = x - w / 2 + 0.9; fx < x + w / 2 - 0.6; fx += 1.5) { const fy = yy + hh * 0.62; box(0.55, 0.8, 0.05, win, fx, fy, zz - d / 2 - 0.02, gM); box(0.28, 0.82, 0.06, shutter, fx - 0.42, fy, zz - d / 2 - 0.03, gM); box(0.28, 0.82, 0.06, shutterOpen, fx + 0.42, fy, zz - d / 2 - 0.03, gM); }
     }
   }
+  // Fiori tra le case, ancorati al triangolo di terreno sottostante.
+  const scatter = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,-1,0),0,46);
+  const blooms = [];
+  houses.forEach(({x,w,zz,d},index) => {
+    if (Math.abs(x - villageLine(zz,2)) > 21) return;
+    for (let k = 0; k < 10; k++) {
+      const px = x + (k % 2 ? 1 : -1) * (w * 0.5 + 0.29 + k%3*0.12);
+      const pz = zz - d * 0.7 + k * 0.31;
+      if (villageGround(px,pz) != null || pz < 20.25) continue;
+      scatter.ray.origin.set(px,34,pz);
+      const [hit] = scatter.intersectObjects(villageTerrain,false);
+      if (hit && hit.face.normal.y > 0.55) blooms.push([hit.point, index%4,0.16 + k%5*0.035]);
+    }
+  });
+  const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(1,7,5),new THREE.MeshStandardMaterial({roughness:0.88}),blooms.length*5);
+  const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.009,0.014,1,5),lam(0x546a37),blooms.length);
+  const flower = new THREE.Object3D(), flowerColor = new THREE.Color();
+  blooms.forEach(([point,tone,height],i) => {
+    flower.rotation.set(0,0,0); flower.scale.set(1,height,1);
+    flower.position.copy(point); flower.position.y += height/2;
+    flower.updateMatrix(); stems.setMatrixAt(i,flower.matrix);
+    for (let j = 0; j < 5; j++) {
+      const angle = j * Math.PI*2/5 + i*1.9;
+      flower.position.set(point.x + Math.cos(angle)*0.035,point.y+height,point.z+Math.sin(angle)*0.035);
+      flower.rotation.y = -angle;
+      flower.scale.set(0.039,0.016,0.027); flower.updateMatrix();
+      petals.setMatrixAt(i*5+j,flower.matrix);
+      petals.setColorAt(i*5+j,flowerColor.setHex([0xe5bd59,0xc26c8b,0x9b82b7,0xf6e5d2][tone]));
+    }
+  });
+  petals.name = 'Fiori selvatici vicino alle case';
+  petals.userData.noShadow = stems.userData.noShadow = true;
+  gM.add(stems,petals);
   // Casa bianca in cima alla salita, con le persiane verdi accostate.
   const upperX = 5.6, upperZ = 56.0, upperBase = villageLine(56, 1);
   villageCameraBlockers.push(box(4.5, 3.9, 3.2, white, upperX, upperBase + 1.95, upperZ, gM));
