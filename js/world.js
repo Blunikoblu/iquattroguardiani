@@ -518,7 +518,7 @@ export function buildWorld(scene, data, hooks) {
   gM.add(stems,petals);
   // Casa di Marco: portico, aperture nella muratura e cucina visitabile.
   {
-    const x = 5.6, front = 54.42, back = 57.84, y = terraceY, h = 2.9;
+    const x = 5.6, front = 54.42, back = 57.84, y = terraceY, wallHeight = 2.9;
     const left = 2.94, right = 8.26, doorHalf = 0.83;
     const frame = lam(0x435f44), oak = lam(0x8c6449);
     const cottage = new THREE.Group(); gM.add(cottage);
@@ -530,12 +530,12 @@ export function buildWorld(scene, data, hooks) {
     }
     const windows = [x-1.72,x+1.72], half = 0.51;
     for (const [a,b] of [[left,windows[0]-half],[windows[0]+half,x-doorHalf],[x+doorHalf,windows[1]-half],[windows[1]+half,right]]) {
-      masonry(a,b,0,h,front);
+      masonry(a,b,0,wallHeight,front);
       solid((a+b)/2,front,b-a,0.25);
     }
     for (const wx of windows) {
       masonry(wx-half,wx+half,0,0.91,front);
-      masonry(wx-half,wx+half,2.11,h,front);
+      masonry(wx-half,wx+half,2.11,wallHeight,front);
       solid(wx,front,half*2,0.25);
       trimmedWindow(wx,y+1.51,front-0.04,half*2,1.19,pane,cottage);
       for (const side of [-1,1]) {
@@ -544,22 +544,22 @@ export function buildWorld(scene, data, hooks) {
       }
       flowerBox(wx,y+0.84,front-0.23,0.94);
     }
-    masonry(x-doorHalf,x+doorHalf,2.22,h,front);
-    masonry(left,right,0,h,back);
+    masonry(x-doorHalf,x+doorHalf,2.22,wallHeight,front);
+    masonry(left,right,0,wallHeight,back);
     solid(x,back,right-left,0.25);
     for (const sx of [left+0.125,right-0.125]) {
-      villageCameraBlockers.push(box(0.25,h,back-front,white,sx,y+h/2,(front+back)/2,cottage));
+      villageCameraBlockers.push(box(0.25,wallHeight,back-front,white,sx,y+wallHeight/2,(front+back)/2,cottage));
       solid(sx,(front+back)/2,0.25,back-front);
     }
     const ridge = 0.66, halfRoof = 1.88;
     for (const side of [-1,1]) {
-      box(5.62,0.16,Math.hypot(halfRoof,ridge),roof,x,y+h+ridge/2,(front+back)/2+side*halfRoof/2,cottage)
+      box(5.62,0.16,Math.hypot(halfRoof,ridge),roof,x,y+wallHeight+ridge/2,(front+back)/2+side*halfRoof/2,cottage)
         .rotation.x = side*Math.atan2(ridge,halfRoof);
       const gable = new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,-1.72,0,ridge,0,0,0,1.72],3));
       gable.computeVertexNormals();
-      mesh(gable,lam(0xe4ddcd,{side:THREE.DoubleSide}),side<0?left:right,y+h,(front+back)/2,cottage);
+      mesh(gable,lam(0xe4ddcd,{side:THREE.DoubleSide}),side<0?left:right,y+wallHeight,(front+back)/2,cottage);
     }
-    villageCameraBlockers.push(box(5.35,0.13,3.55,oak,x,y+h-0.09,(front+back)/2,cottage));
+    villageCameraBlockers.push(box(5.35,0.13,3.55,oak,x,y+wallHeight-0.09,(front+back)/2,cottage));
     box(4.99,0.018,3.14,new THREE.MeshStandardMaterial({map:streetTex,color:0xcc9b77,roughness:0.91}),x,y+0.016,(front+back)/2,cottage);
     for (const side of [-1,1]) box(0.083,2.24,0.33,oak,x+side*doorHalf,y+1.12,front,cottage);
     box(1.76,0.095,0.29,oak,x,y+2.21,front,cottage);
