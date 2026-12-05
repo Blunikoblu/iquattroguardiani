@@ -78,16 +78,16 @@ export function createFX(renderer, scene, camera, opts) {
     water = new Water(geo, {
       textureWidth: 512, textureHeight: 512, waterNormals: waterNormals(),
       sunDirection: new THREE.Vector3(22, 40, -60).normalize(), sunColor: 0xfff2d8,
-      waterColor: 0x1f86c8, distortionScale: 2.2, fog: true, alpha: 1,
+      waterColor: 0x1e617f, distortionScale: 1.55, fog: true, alpha: 1,
     });
     // meno specchio e più blu: il mare di Marechiaro ad agosto, che brilla
     water.material.fragmentShader = water.material.fragmentShader
       .replace('float rf0 = 0.3;', 'float rf0 = 0.03;')
       .replace('reflectionSample * 0.9', 'reflectionSample * 0.5 * mix(vec3(1.0), waterColor * 3.2, 0.55)')
-      .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 scatter = (0.55 + 0.45 * max( 0.0, dot( surfaceNormal, eyeDirection ) )) * waterColor;');
+      .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;', 'vec3 nearColor = vec3(0.055, 0.32, 0.295); vec3 depthTint = mix(waterColor, nearColor, smoothstep(-62.0, 8.0, worldPosition.z)); vec3 scatter = (0.63 + 0.37 * max(0.0, dot(surfaceNormal, eyeDirection))) * depthTint;');
     water.rotation.x = -Math.PI / 2;
     water.position.copy(oldSea.position).setY(-0.32);
-    water.material.uniforms.size.value = 6;
+    water.material.uniforms.size.value = 3.8;
     water.userData.noShadow = true;
     oldSea.parent.add(water);
     oldSea.visible = false;

@@ -4,12 +4,12 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612052111';
-import { tideState, zoneOf } from './world.js?v=202612052121';
-import { RUNE_CACCIA } from './rune.js?v=202612052111';
-import { drawRune } from './secrets.js?v=202612052111';
-import { testo } from './testi.js?v=202612052111';
-import { AVATARS } from './config.js?v=202612052111';
+import { h } from './util.js?v=202612052118';
+import { tideState, zoneOf } from './world.js?v=202612052118';
+import { RUNE_CACCIA } from './rune.js?v=202612052118';
+import { drawRune } from './secrets.js?v=202612052118';
+import { testo } from './testi.js?v=202612052118';
+import { AVATARS } from './config.js?v=202612052118';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -95,19 +95,17 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
     const o = world.objects.find(o => o.hidden && o.secret && !diario.has(o.secret) && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 10);
     if (!o) return false; hooks.toast('🪨 La pietra marrone vibra: qui vicino c\'è qualcosa da scoprire.'); o.revealUntil = now() + 12; return true; } });
   // Luca chiama gli animali vicini
-  const gull = new THREE.Group(); gM.add(gull); gull.visible = false;
-  { const gm = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }); mesh(new THREE.SphereGeometry(0.14, 8, 6), gm, 0, 0, 0, gull).scale.set(1, 0.8, 2);
-    for (const s of [-1, 1]) { const w = mesh(new THREE.PlaneGeometry(0.6, 0.18), gm, s * 0.32, 0.03, 0, gull); w.rotation.x = -Math.PI / 2; w.userData.s = s; } }
+  const gull = K.createGull(gM); gull.visible = false;
   let gullT = 0, gullFrom = new THREE.Vector3(), gullTo = new THREE.Vector3();
   powers.spot({ id: 'natura-richiamo', x: 0, z: 0, r: 1e9, who: ['luca'], act: (g, local) => {
     if (!local) return false; const p = me(), z = zoneOf(p.x, p.z);
-    if (z === 'marechiaro' || z === 'scogli') { gullFrom.set(p.x + 14, 12, p.z - 14); gullTo.set(p.x + 0.8, 1.6, p.z + 0.6); gullT = 6; gull.visible = true; diario.creatura('gabbiano'); hooks.toast('🕊️ Un gabbiano scende dal cielo e ti gira intorno.'); return true; }
+    if (z === 'marechiaro' || z === 'scogli') { const floor = world.villageGround(p.x,p.z) ?? 0; gullFrom.set(p.x + 14, floor + 12, p.z - 14); gullTo.set(p.x + 0.8, floor + 1.8, p.z + 0.6); gullT = 6; gull.visible = true; diario.creatura('gabbiano'); hooks.toast('🕊️ Un gabbiano scende dal cielo e ti gira intorno.'); return true; }
     if (z === 'giardini') { diario.creatura('farfalla'); lupoT = 90; hooks.toast('🦋 Le farfalle dei Giardini ti vengono incontro. E tra le terrazze compare il lupo di foglie dorate.'); return true; }
     if (z === 'lago' || z === 'grotta') { diario.creatura('granchio'); hooks.toast('🦀 Il granchio della grotta si avvicina di lato.'); return true; }
     return false; } });
   animated.push((t, dt) => { if (gullT <= 0) return; gullT -= dt; const k = Math.min(1, (6 - gullT) / 2), back = gullT < 1.5 ? 1 - gullT / 1.5 : 0;
-    const a = t * 3; gull.position.lerpVectors(gullFrom, gullTo, k).add(new THREE.Vector3(Math.cos(a) * 1.2 * k, back * 10, Math.sin(a) * 1.2 * k)); gull.rotation.y = -a;
-    gull.children.forEach(c => { if (c.userData.s) c.rotation.z = c.userData.s * Math.sin(t * 14) * 0.5; }); if (gullT <= 0) gull.visible = false; });
+    const a = t * 3; gull.position.lerpVectors(gullFrom, gullTo, k).add(new THREE.Vector3(Math.cos(a) * 1.2 * k, back * 10, Math.sin(a) * 1.2 * k)); gull.rotation.set(-back * 0.28, Math.atan2(Math.sin(a),-Math.cos(a)), -.22, 'YXZ');
+    K.flapGull(gull,t*14,.35+back*.25); if (gullT <= 0) gull.visible = false; });
   // il lupo di foglie dorate: nei Giardini Sospesi, compare quando Luca chiama la natura
   let lupoT = 0;
   const wolf = new THREE.Group(); wolf.position.set(GXL + 3, 0, GZ - 3); wolf.rotation.y = 2.4; gL.add(wolf); wolf.visible = false;

@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612052111';
-import { h, wrapText } from './util.js?v=202612052111';
-import { Avatar } from './avatars.js?v=202612052111';
-import { drawRune } from './secrets.js?v=202612052111';
+import { AVATARS } from './config.js?v=202612052118';
+import { h, wrapText } from './util.js?v=202612052118';
+import { Avatar } from './avatars.js?v=202612052118';
+import { drawRune } from './secrets.js?v=202612052118';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -143,7 +143,28 @@ export function buildWorld(scene, data, hooks) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const sky = mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), 100, 0, 0, gM); sky.renderOrder = -1;
     mesh(new THREE.CircleGeometry(9, 20), glow(0xfff8e0, { fog: false }), 120, 110, -230, gM).lookAt(100, 0, 0);
-    for (let i = 0; i < 12; i++) { const cl = new THREE.Group(); for (let k = 0; k < 3; k++) { const m = mesh(new THREE.IcosahedronGeometry(rnd(4, 8), 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, fog: false }), k * 7 - 7, rnd(-1, 1), rnd(-2, 2), cl); m.scale.y = 0.5; } cl.position.set(rnd(-150, 350), rnd(55, 90), rnd(-240, -120)); gM.add(cl); }
+    const cloudMaps = Array.from({length:3},(_,variant)=>canvasTex(512,256,(g,w,h)=>{
+      for(let j=0;j<26;j++){
+        const x=73+j*14, arch=Math.sin(j/25*Math.PI);
+        const y=154-arch*56+Math.cos(j*2.15+variant)*26;
+        const radius=30+arch*27+(j*13+variant*7)%23;
+        const puff=g.createRadialGradient(x,y,0,x,y,radius);
+        puff.addColorStop(0,j%4 ? 'rgba(255,253,248,.65)' : 'rgba(204,222,238,.53)');
+        puff.addColorStop(.53,'rgba(249,250,247,.28)');
+        puff.addColorStop(1,'rgba(234,242,249,0)');
+        g.fillStyle=puff; g.fillRect(x-radius,y-radius,radius*2,radius*2);
+      }
+    }));
+    const banks = [];
+    for (let i=0;i<14;i++){
+      const mat = new THREE.SpriteMaterial({map:cloudMaps[i%3],opacity:0.72+i%4*0.055,transparent:true,depthWrite:false,fog:false});
+      const cloud = new THREE.Sprite(mat);
+      const x=-171+(i*61)%438, y=29+(i*23)%74, z=-121-(i*41)%126;
+      cloud.scale.set(65+i%5*11,26+i%4*5,1);
+      cloud.position.set(x,y,z); gM.add(cloud);
+      banks.push({cloud,x});
+    }
+    animated.push(t=>{if(gM.visible) banks.forEach(({cloud,x},i)=>{cloud.position.x=x+Math.sin(t*0.035+i)*5;});});
   }
   // il mare (onde sui vertici, ombreggiatura piatta)
   const seaGeo = new THREE.PlaneGeometry(700, 360, 70, 36); seaGeo.rotateX(-Math.PI / 2);
@@ -155,13 +176,22 @@ export function buildWorld(scene, data, hooks) {
     seaColor.copy(deepBlue).lerp(shoreBlue, shallow).toArray(seaColors, i * 3);
   }
   seaGeo.setAttribute('color', new THREE.BufferAttribute(seaColors, 3));
-  const sea = mesh(seaGeo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0a3050, flatShading: true }), 100, -0.45, -60, gM); sea.userData.noShadow = true;
-  const seaP = seaGeo.attributes.position, seaBase = Float32Array.from(seaP.array); let seaAcc = 0;
-  animated.push((t, dt) => {
-    if (!gM.visible || !sea.visible) return; seaAcc += dt; if (seaAcc < 1 / 25) return; seaAcc = 0;
-    for (let i = 0; i < seaP.count; i++) { const x = seaBase[i * 3], z = seaBase[i * 3 + 2]; seaP.array[i * 3 + 1] = Math.sin(x * 0.12 + t * 1.1) * 0.12 + Math.cos(z * 0.1 + t * 0.8) * 0.12; }
-    seaP.needsUpdate = true;
-  });
+  const ripplePixels = new Uint8Array(96*96*4);
+  for(let y=0;y<96;y++) for(let x=0;x<96;x++){
+    const u=x/96*Math.PI*2, v=y/96*Math.PI*2;
+    const swell=Math.cos(5*u+3*v), chop=Math.cos(9*u-7*v);
+    ripplePixels.set([128+35*swell+15*chop,128+26*swell-19*chop,246,255],(y*96+x)*4);
+  }
+  const seaRipples = new THREE.DataTexture(ripplePixels,96,96);
+  seaRipples.wrapS=seaRipples.wrapT=THREE.RepeatWrapping;
+  seaRipples.repeat.set(28,16);
+  seaRipples.generateMipmaps=true;
+  seaRipples.minFilter=THREE.LinearMipmapLinearFilter; seaRipples.magFilter=THREE.LinearFilter;
+  seaRipples.needsUpdate=true;
+  const sea = mesh(seaGeo,new THREE.MeshPhongMaterial({vertexColors:true,normalMap:seaRipples,shininess:67,
+    specular:0x84a8b7,emissive:0x0b2433}),100,-0.45,-60,gM);
+  sea.userData.noShadow=true;
+  animated.push(t=>{if(gM.visible && sea.visible) seaRipples.offset.set((t*.025)%1,-(t*.034)%1);});
   // banchina di pietra, il sentiero che sale e la collina con le case bianche a gradini
   const quayTex = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#877e76'; g.fillRect(0, 0, w, h);
@@ -774,8 +804,8 @@ export function buildWorld(scene, data, hooks) {
       ]);
       mesh(new THREE.TubeGeometry(tailLine, 13, 0.028, 6, false), m2, 0, 0, 0, g);
       cats.push({ b, s: srnd(0, 6) }); return g; };
-    cat(-4.1, 0, 13.15, 0.4, 0xd8893a, 0xb86a2a); cat(13.2, 0.0, 18.8, 2.2, 0x2a2a2e, 0x1a1a1e); cat(-12.4, 0.0, 15.3, -1, 0xeeeae2, 0x9a9590);
-    solidR(-4.1, 13.15, 0.3); solidR(-12.4, 15.3, 0.3);
+    cat(-4.1, 0, 13.15, 0.4, 0xd8893a, 0xb86a2a); cat(10.27,0.008,17.22,2.2,0x35353a,0x212125).name = 'Gatto nero sulla banchina'; cat(-11.48,0.008,15.10,-1,0xeeeae2,0x9a9590);
+    solidR(-4.1, 13.15, 0.3); solidR(-11.48,15.10,0.26); solidR(10.27,17.22,0.25);
     animated.push(t => { if (!gM.visible) return; for (const c of cats) c.b.scale.y = 0.13 + Math.sin(t * 1.4 + c.s) * 0.008; });
     // vele al largo
     const sails = [];
@@ -790,14 +820,72 @@ export function buildWorld(scene, data, hooks) {
       pod.forEach((d, i) => { const k = (u - i * 0.07) * 5; if (k < 0 || k > 1) { d.visible = false; return; } d.visible = true;
         d.position.set(bx + i * 1.6 + k * 6, -0.4 + Math.sin(k * Math.PI) * 1.6, bz + i * 0.9); d.rotation.order = 'YXZ'; d.rotation.set(Math.cos(k * Math.PI) * 0.9, -Math.PI / 2, 0); }); });
   }
-  // il faro di Marechiaro, sul promontorio
-  box(16, 3, 14, 0x8a7d62, -46, 0.5, -6, gM); mesh(new THREE.CylinderGeometry(1.1, 1.5, 11, 10), lam(0xf4f0e6), -46, 7.5, -6, gM);
-  for (let y = 4; y < 12; y += 3) mesh(new THREE.CylinderGeometry(1.2, 1.25, 0.9, 10), lam(0xc0443a), -46, y, -6, gM);
-  mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.2, 8), glow(0xfff3c4), -46, 13.6, -6, gM); mesh(new THREE.ConeGeometry(1.1, 1.0, 8), lam(0x3a3a40), -46, 14.7, -6, gM);
-  // gabbiani
-  const gulls = [], gullGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.2, -0.6, 0.12, 0.1, 0, 0, 0.1, 0, 0, -0.2, 0.6, 0.12, 0.1, 0, 0, 0.1], 3));
-  for (let i = 0; i < 9; i++) { const b = mesh(gullGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), 0, 0, 0, gM); gulls.push({ b, r: rnd(6, 20), s: rnd(0, 6), y: rnd(7, 14), v: rnd(0.15, 0.35), cx: rnd(-15, 15), cz: rnd(-10, 6) }); }
-  animated.push(t => { if (!gM.visible) return; for (const o of gulls) { const a = t * o.v + o.s; o.b.position.set(o.cx + Math.cos(a) * o.r, o.y + Math.sin(t * 1.3 + o.s) * 0.4, o.cz + Math.sin(a) * o.r); o.b.rotation.y = -a; o.b.scale.y = 1 + Math.sin(t * 6 + o.s) * 0.5; } });
+  // Faro sulla cresta di un promontorio, collegato alla costa a ponente.
+  const lighthouse = new THREE.Group(); lighthouse.position.set(-49,0,0);
+  lighthouse.name = 'Faro sul promontorio'; gM.add(lighthouse);
+  const cliffRock = new THREE.IcosahedronGeometry(1,2);
+  const rockMats=[0x8c8170,0x9a8b73,0x72695e].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.92,flatShading:true}));
+  for (const [i,[x,y,z,sx,sy,sz]] of [[0,5,0,12,8.2,11],[7,2.3,8,12,6,9],[1,1.9,-7,11,5.1,7],[-7,3,1,7.8,7.9,8],[6,4.7,1,8,7.9,7],[0,9.3,2,6,4.1,6],[-1,11,1,3.8,2.45,3.9],[-6,0.2,-7,5.5,3.6,4.9],[8,1,13,9,4.6,6]].entries()){
+    const outcrop=mesh(cliffRock,rockMats[i%3],x,y,z,lighthouse);
+    outcrop.scale.set(sx,sy,sz); outcrop.rotation.set(Math.sin(i)*.19,i*.7,Math.cos(i)*.18);
+  }
+  const crest=13.12;
+  mesh(new THREE.CylinderGeometry(2.05,2.35,.49,20),lam(0x9d8b73),0,crest-.17,1,lighthouse);
+  const towerBands=[0xf1ead9,0xa4493f,0xf2eee3,0xa4493f,0xf4eee2];
+  for(let i=0;i<towerBands.length;i++){
+    const r=1.48-i*.086;
+    mesh(new THREE.CylinderGeometry(r-.086,r,1.82,24),lam(towerBands[i]),0,crest+.91+i*1.82,1,lighthouse);
+  }
+  mesh(new THREE.CylinderGeometry(1.47,1.21,.30,24),lam(0x4c5049),0,crest+9.18,1,lighthouse);
+  mesh(new THREE.CylinderGeometry(.76,.76,1.23,16),glow(0xffe6ad,{k:1.55}),0,crest+9.94,1,lighthouse);
+  for(let i=0;i<10;i++){
+    const a=i/10*Math.PI*2;
+    box(.043,1.26,.043,lam(0x343b37),Math.cos(a)*.78,crest+9.94,1+Math.sin(a)*.78,lighthouse);
+  }
+  mesh(new THREE.ConeGeometry(1.01,.87,20),lam(0x404843),0,crest+10.98,1,lighthouse);
+
+  // Gabbiano 3D con ali articolate e remiganti scure.
+  const birdBody=new THREE.SphereGeometry(1,14,9);
+  const feathers=lam(0xf0f0e8), bill=lam(0xd4a23a), pupil=lam(0x262525);
+  const wingPositions=[0,0,-.12, .29,.045,-.15, .55,.02,-.08, .74,-.01,.04,
+    .57,-.014,.09, .43,-.028,.19, .23,-.032,.22, 0,0,.15, .28,.072,.02];
+  const wingIndices=[0,1,8,1,2,8,2,5,8,5,6,8,6,7,8,7,0,8,2,3,4,2,4,5];
+  const wingGeo=new THREE.BufferGeometry().setIndex(wingIndices);
+  wingGeo.setAttribute('position',new THREE.Float32BufferAttribute(wingPositions,3));
+  wingGeo.computeVertexNormals();
+  wingGeo.addGroup(0,18,0); wingGeo.addGroup(18,6,1);
+  const wingMats=[lam(0xadb5bc,{side:THREE.DoubleSide}),lam(0x333b43,{side:THREE.DoubleSide})];
+  function createGull(parent){
+    const bird=new THREE.Group(); parent.add(bird);
+    bird.name='Gabbiano dalle remiganti scure';
+    mesh(birdBody,feathers,0,0,0,bird).scale.set(.085,.085,.25);
+    mesh(birdBody,feathers,0,.059,-.186,bird).scale.set(.067,.067,.088);
+    const beak=mesh(new THREE.ConeGeometry(.035,.13,8),bill,0,.04,-.284,bird); beak.rotation.x=-Math.PI/2;
+    mesh(birdBody,feathers,0,-.014,.218,bird).scale.set(.095,.023,.14);
+    bird.userData.wings=[-1,1].map(side=>{
+      mesh(birdBody,pupil,side*.057,.078,-.213,bird).scale.set(.011,.013,.012);
+      const pivot=new THREE.Group(); pivot.position.x=side*.054; bird.add(pivot);
+      mesh(wingGeo,wingMats,0,0,0,pivot).scale.x=side;
+      return pivot;
+    });
+    bird.traverse(o=>{o.userData.noShadow=true;});
+    return bird;
+  }
+  function flapGull(bird,phase,effort){
+    bird.userData.wings.forEach((wing,i)=>{wing.rotation.z=(i?1:-1)*(.13+Math.sin(phase)*effort);});
+  }
+  const gulls=[];
+  const gullGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.2, -0.6, 0.12, 0.1, 0, 0, 0.1, 0, 0, -0.2, 0.6, 0.12, 0.1, 0, 0, 0.1], 3));
+  for(let i=0;i<7;i++) gulls.push({b:createGull(gM),r:8+i*1.8,s:i*2.399,y:6.5+i*1.1,v:.18+i%3*.045,cx:i%2?7:-13,cz:-6-i%4*3});
+  animated.push(t=>{
+    if(!gM.visible) return;
+    for(const o of gulls){
+      const a=t*o.v+o.s;
+      o.b.position.set(o.cx+Math.cos(a)*o.r,o.y+Math.sin(t*.72+o.s)*.43,o.cz+Math.sin(a)*o.r);
+      o.b.rotation.set(Math.cos(t*.72+o.s)*.045,Math.atan2(Math.sin(a),-Math.cos(a)),-.19,'YXZ');
+      flapGull(o.b,t*13+o.s,Math.max(0,Math.sin(t*1.7+o.s))*.54);
+    }
+  });
   // il molo di legno, con i pali
   const planks = canvasTex(256, 512, (g, w, hh) => {
     const tones = ['#a88462', '#967352', '#b08c6b', '#a17a55', '#937051'];
@@ -2144,7 +2232,7 @@ export function buildWorld(scene, data, hooks) {
     },
     marcoBoat, dolphins, stones, sea, CAMMINI, apertura,
     // attrezzi per costruire le attività e i nuovi luoghi negli altri moduli
-    kit: { mesh, lam, glow, box, canvasTex, sign, halo, haloTex, add, npc, solid, solidR, edge, animated, gM, gG, gL, islandMat, islandUnder, saltWhite, LX, GX, CZ, GXL, GZ, BX, BZ, PX, AX, AZ },
+    kit: { createGull, flapGull, mesh, lam, glow, box, canvasTex, sign, halo, haloTex, add, npc, solid, solidR, edge, animated, gM, gG, gL, islandMat, islandUnder, saltWhite, LX, GX, CZ, GXL, GZ, BX, BZ, PX, AX, AZ },
     get archOpen() { return stoneCollected(); },
     footRing, setRegion, fogFor, bookPanel, signupPanel,
     revealGardenCrossing, callGardenBirds,
