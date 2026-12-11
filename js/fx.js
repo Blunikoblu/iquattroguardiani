@@ -90,6 +90,12 @@ export function createFX(renderer, scene, camera, opts) {
       .replace('reflectionSample * 0.9', 'reflectionSample * 0.5 * mix(vec3(1.0), waterColor * 3.2, 0.55)')
       .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;',
         `vec3 nearColor = vec3(0.055, 0.32, 0.295); vec3 depthTint = mix(waterColor, nearColor, smoothstep(-62.0, 8.0, ${depthAxis})); vec3 scatter = (0.63 + 0.37 * max(0.0, dot(surfaceNormal, eyeDirection))) * depthTint;`);
+    if (oldSea.userData.coastFoam) {
+      water.material.fragmentShader = oldSea.userData.coastFoam + water.material.fragmentShader.replace(
+        'vec3 outgoingLight = albedo;',
+        'vec3 outgoingLight = mix(albedo, vec3(0.69, 0.84, 0.81), harborFoam(worldPosition.xz, time));'
+      );
+    }
     water.rotation.x=-Math.PI/2;
     water.position.copy(oldSea.position).setY(-0.32);
     water.material.uniforms.size.value=3.8;
