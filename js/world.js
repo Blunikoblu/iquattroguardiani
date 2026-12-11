@@ -7,10 +7,10 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612111536';
-import { h, wrapText } from './util.js?v=202612111536';
-import { Avatar } from './avatars.js?v=202612111536';
-import { drawRune } from './secrets.js?v=202612111536';
+import { AVATARS } from './config.js?v=202612111552';
+import { h, wrapText } from './util.js?v=202612111552';
+import { Avatar } from './avatars.js?v=202612111552';
+import { drawRune } from './secrets.js?v=202612111552';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -414,6 +414,54 @@ export function buildWorld(scene, data, hooks) {
     if (z >= 51 && z <= 59 && x >= 9 && x <= 13) return THREE.MathUtils.lerp(terraceY-0.18,raw,THREE.MathUtils.smoothstep(x,10.5,13));
     return raw;
   }
+  function coastalStoneMaterial(color = 0xffffff) {
+    const material = new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.92 });
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec3 stonePoint;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nstonePoint = position;'
+      );
+      shader.fragmentShader = 'varying vec3 stonePoint;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float seams = stonePoint.y * 12.0 + stonePoint.x * 2.7 + stonePoint.z * 1.8;
+         seams += 0.53 * sin(stonePoint.x * 7.0 - stonePoint.z * 4.0);
+         float ledge = smoothstep(0.73, 0.97, sin(seams));
+         float grain = sin(stonePoint.x * 33.0 + stonePoint.y * 26.0)
+                     * sin(stonePoint.z * 41.0 - stonePoint.y * 17.0);
+         diffuseColor.rgb *= 1.02 - 0.19 * ledge + 0.045 * grain;`
+      );
+    };
+    return material;
+  }
+  function coastalStone(detail, seed) {
+    const geo = new THREE.IcosahedronGeometry(1, detail);
+    const source = geo.attributes.position;
+    const points = [], indices = [], colors = [], shared = new Map();
+    const dry = new THREE.Color(0xa9927c), wet = new THREE.Color(0x5c514b);
+    const pale = new THREE.Color(0xc3b29b), tone = new THREE.Color();
+    for (let i = 0; i < source.count; i++) {
+      const x = source.getX(i), y = source.getY(i), z = source.getZ(i);
+      const key = [x, y, z].map(n => Math.round(n * 10000)).join('/');
+      if (!shared.has(key)) {
+        shared.set(key, points.length / 3);
+        const bedding = Math.sin(y * 10 + x * 2.8 + z * 1.7 + seed);
+        const lump = Math.cos(x * 4.3 + z * 2.1 + seed) * Math.sin(z * 4.1 - y * 2.9);
+        const bulge = 1 + 0.16 * lump + 0.061 * bedding;
+        points.push(x * bulge + 0.20 * y, y * bulge + 0.16 * x + 0.08 * z, z * bulge - 0.13 * y);
+        const tide = THREE.MathUtils.smoothstep(y + 0.09 * lump, -0.74, 0.12);
+        tone.copy(wet).lerp(dry, tide).lerp(pale, tide * (0.24 + bedding * 0.22));
+        tone.multiplyScalar(0.94 + 0.10 * lump).toArray(colors, colors.length);
+      }
+      indices.push(shared.get(key));
+    }
+    geo.setIndex(indices);
+    geo.deleteAttribute('uv');
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.deleteAttribute('normal');
+    geo.computeVertexNormals();
+    return geo;
+  }
   const villageTerrain = [];
   for (const side of [-1, 1]) {
     const positions = [], colors = [], indices = [];
@@ -428,8 +476,10 @@ export function buildWorld(scene, data, hooks) {
         + Math.sin(col * 1.81 + row * 0.8) * 0.54 * Math.sin(spread * Math.PI);
       const y = coastHeight(x, z);
       positions.push(x, y, z);
-      const green = 0.2 + 0.56 * (0.5 + 0.5 * Math.sin(x * 0.26 + z * 0.31)) ** 2;
-      colors.push(...grit.clone().lerp(shrub, green).multiplyScalar(0.9 + 0.13 * Math.cos(col * 2 + row)).toArray());
+      const inland = THREE.MathUtils.smoothstep(z, 19, 30);
+      const patch = Math.sin(x * 0.34 + Math.sin(z * 0.22)) * Math.cos(z * 0.33 - x * 0.11);
+      const green = inland * (0.39 + 0.29 * patch);
+      colors.push(...grit.clone().lerp(shrub, green).multiplyScalar(0.96 + 0.13 * patch).toArray());
       if (row && col) {
         const v = row * (across + 1) + col, a = v - across - 2;
         if (side > 0) indices.push(a, v, a+1, a, v-1, v);
@@ -440,18 +490,20 @@ export function buildWorld(scene, data, hooks) {
     coast.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     coast.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     coast.computeVertexNormals();
-    const ground = mesh(coast, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.96 }), 0, 0, 0, gM);
+    const ground = mesh(coast, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 0, 0, 0, gM);
     ground.userData.ground = true;
     villageCameraBlockers.push(ground);
     villageTerrain.push(ground);
-    const cliffs = new THREE.IcosahedronGeometry(1, 1);
-    const coastalRock = new THREE.MeshStandardMaterial({ color: 0x8f8475, roughness: 0.86, flatShading: true });
+    const cliffs = coastalStone(2, side * 0.9);
+    const coastalRock = coastalStoneMaterial();
     for (let i = 0; i < 14; i++) {
-      const x = side * (16.5 + i * 2.70);
-      const z = 17 + Math.cos(i * 1.13) * 2.4 + i * 0.16;
-      const outcrop = mesh(cliffs, coastalRock, x, -0.48 + i * 0.19, z, gM);
-      outcrop.scale.set(2.8 + i % 3 * 0.43, 2.3 + i * 0.20, 2.45 + i % 4 * 0.32);
-      outcrop.rotation.set(Math.sin(i) * 0.16, i * 0.79, Math.cos(i * 0.7) * 0.17);
+      const x = side * (15.8 + i * 2.70 + Math.sin(i * 2.24) * 0.48);
+      const z = 16.8 + Math.cos(i * 1.13) * 2.15 + i * 0.15;
+      const exposed = THREE.MathUtils.smoothstep(i, 0, 7);
+      const outcrop = mesh(cliffs, coastalRock, x, -0.62 + i * 0.17, z, gM);
+      outcrop.scale.set(3.0 + Math.cos(i * 1.68) * 0.59, 1.28 + exposed * 1.83 + Math.sin(i * 2.7) * 0.28,
+        2.92 + Math.sin(i * 2.33) * 0.63);
+      outcrop.rotation.set(Math.sin(i) * 0.11, i * 0.79, Math.cos(i * 0.7) * 0.12);
     }
   }
   // case bianche con le persiane verdi
@@ -939,15 +991,8 @@ export function buildWorld(scene, data, hooks) {
   // Faro sulla cresta di un promontorio, collegato alla costa a ponente.
   const lighthouse = new THREE.Group(); lighthouse.position.set(-49,0,0);
   lighthouse.name = 'Faro sul promontorio'; gM.add(lighthouse);
-  const cliffRock = new THREE.IcosahedronGeometry(1,4);
-  const surface=cliffRock.attributes.position;
-  for(let i=0;i<surface.count;i++){
-    const x=surface.getX(i), y=surface.getY(i), z=surface.getZ(i);
-    const layer=1+Math.sin(y*17+x*3)*0.035+Math.cos(x*7+z*9)*0.12+Math.sin(z*12-y*2)*0.05;
-    surface.setXYZ(i,x*layer, y*layer,z*layer);
-  }
-  cliffRock.computeVertexNormals();
-  const rockMats=[0x8c8170,0x9a8b73,0x72695e].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.92,flatShading:true}));
+  const cliffRock = coastalStone(3, 2.4);
+  const rockMats = [0xe8e5e0, 0xf0e3ce, 0xd7d5d4].map(coastalStoneMaterial);
   for (const [i,[x,y,z,sx,sy,sz]] of [[0,5,0,12,8.2,11],[7,2.3,8,12,6,9],[1,1.9,-7,11,5.1,7],[-7,3,1,7.8,7.9,8],[6,4.7,1,8,7.9,7],[0,9.3,2,6,4.1,6],[-1,11,1,3.8,2.45,3.9],[-6,0.2,-7,5.5,3.6,4.9],[8,1,13,9,4.6,6]].entries()){
     const outcrop=mesh(cliffRock,rockMats[i%3],x,y,z,lighthouse);
     outcrop.scale.set(sx,sy,sz); outcrop.rotation.set(Math.sin(i)*.19,i*.7,Math.cos(i)*.18);
@@ -2798,6 +2843,71 @@ export function buildWorld(scene, data, hooks) {
     const st = tideState(), glowK = st.on ? Math.sin(st.t / 9 * Math.PI) : 0;
     return { c: FOG_L_NIGHT.clone().lerp(FOG_L_DAY, 1 - night).lerp(TIDE_GOLD, glowK * 0.6).getHex(), near: 45, far: 300 };
   }
+
+  // Le increspature del porto restano separate dalle normali del lago e della costa della Grotta.
+  const harborSize = 96;
+  const harborPixels = new Uint8Array(harborSize * harborSize * 4);
+  function harborHeight(u, v) {
+    const drift = 0.55 * Math.sin(u - 2 * v) + 0.28 * Math.sin(2 * u + v);
+    return 0.42 * Math.sin(3 * u + 2 * v + drift) + 0.25 * Math.sin(7 * u - 5 * v + drift * 1.3)
+      + 0.15 * Math.sin(11 * u + 8 * v - drift) + 0.09 * Math.cos(13 * u - 9 * v + 1.2);
+  }
+  const step = Math.PI * 2 / harborSize;
+  for (let y = 0; y < harborSize; y++) for (let x = 0; x < harborSize; x++) {
+    const u = x * step, v = y * step;
+    const dx = (harborHeight(u + step, v) - harborHeight(u - step, v)) * 0.29;
+    const dy = (harborHeight(u, v + step) - harborHeight(u, v - step)) * 0.29;
+    const normal = 1 / Math.hypot(dx, dy, 1);
+    harborPixels.set([128 - 127 * dx * normal, 128 - 127 * dy * normal, 128 + 127 * normal, 255],
+      (y * harborSize + x) * 4);
+  }
+  const harborRipples = new THREE.DataTexture(harborPixels, harborSize, harborSize);
+  harborRipples.wrapS = harborRipples.wrapT = THREE.RepeatWrapping;
+  harborRipples.repeat.set(28, 17);
+  harborRipples.generateMipmaps = true;
+  harborRipples.minFilter = THREE.LinearMipmapLinearFilter;
+  harborRipples.magFilter = THREE.LinearFilter;
+  harborRipples.needsUpdate = true;
+
+  // Due creste rade seguono i tratti di sponda ai lati della banchina, con varchi tra gli scogli.
+  const coastFoam = `
+    float harborFoam(vec2 p, float t) {
+      float ax = abs(p.x);
+      if (ax < 11.0 || ax > 56.0 || p.y < 8.0 || p.y > 19.0) return 0.0;
+      float coast = 14.0 + 1.1 * sin(p.x * 0.23) + 0.65 * sin(p.x * 0.59 + 0.7);
+      float drift = sin(t * 0.85 + p.x * 0.37) * 0.27;
+      float d = p.y - coast - drift;
+      float lip = 1.0 - smoothstep(0.05, 0.46, abs(d));
+      float wash = 1.0 - smoothstep(0.09, 0.86, abs(d + 1.03));
+      float gaps = smoothstep(-0.15, 0.72, sin(p.x * 0.67 + t * 0.31) + 0.31 * sin(p.x * 1.64 + t * 0.51));
+      float edge = smoothstep(11.0, 15.0, ax) * (1.0 - smoothstep(49.0, 56.0, ax));
+      return edge * gaps * (lip * 0.43 + wash * 0.17);
+    }
+  `;
+  sea.userData.coastFoam = coastFoam;
+  const foamTime = { value: 0 };
+  const harborMaterial = sea.material.clone();
+  harborMaterial.normalMap = harborRipples;
+  harborMaterial.normalScale.set(0.78, 0.78);
+  harborMaterial.specular.setHex(0x6190a0);
+  harborMaterial.shininess = 36;
+  harborMaterial.onBeforeCompile = shader => {
+    shader.uniforms.harborTime = foamTime;
+    shader.vertexShader = 'varying vec2 harborPosition;\n' + shader.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nharborPosition = (modelMatrix * vec4(transformed, 1.0)).xz;'
+    );
+    shader.fragmentShader = 'varying vec2 harborPosition;\nuniform float harborTime;\n' + coastFoam + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'outgoingLight = mix(outgoingLight, vec3(0.69, 0.84, 0.81), harborFoam(harborPosition, harborTime));\n#include <opaque_fragment>'
+    );
+  };
+  sea.material = harborMaterial;
+  animated.push(t => {
+    if (!gM.visible || !sea.visible) return;
+    foamTime.value = t;
+    harborRipples.offset.set((t * 0.018) % 1, -(t * 0.027) % 1);
+  });
 
   return {
     objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers, palaceGround, inPalace, palaceWalls,
