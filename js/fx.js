@@ -81,8 +81,8 @@ export function createFX(renderer, scene, camera, opts) {
     const cave=oldSea.userData.caveCoast;
     const water=new Water(new THREE.PlaneGeometry(width,height),{
       textureWidth:512, textureHeight:512, waterNormals:(normals ??= waterNormals()),
-      sunDirection:new THREE.Vector3(22,40,cave?60:-60).normalize(),sunColor:0xfff2d8,
-      waterColor:0x1e617f,distortionScale:1.55,fog:true,alpha:1
+      sunDirection:new THREE.Vector3(cave ? 22 : -30, cave ? 40 : 34, cave ? 60 : -44).normalize(),sunColor:cave ? 0xfff2d8 : 0xffe6c6,
+      waterColor:cave ? 0x1e617f : 0x235c86,distortionScale:cave ? 1.55 : 1.25,fog:true,alpha:1
     });
     const depthAxis=cave ? '(36.0 - worldPosition.z)' : 'worldPosition.z';
     water.material.fragmentShader=water.material.fragmentShader

@@ -3,8 +3,8 @@
 // per il dono di un Guardiano, un oggetto speciale, una runa. Niente personaggi né eventi oltre il capitolo 5.
 // Ogni luogo è un'isola sopra il mare di nubi, lontana dalle altre (si vede solo quella in cui ti trovi).
 import * as THREE from 'three';
-import { h } from './util.js?v=202612052228';
-import { testo } from './testi.js?v=202612052228';
+import { h } from './util.js?v=202612111536';
+import { testo } from './testi.js?v=202612111536';
 
 export const LUOGHI_X = { selva: 600, monte: 700, risacca: 800, solaria: 900 };
 const REG = { V: 'selva', Z: 'monte', R: 'risacca', S: 'solaria' };
@@ -27,12 +27,16 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     mesh(new THREE.CircleGeometry(8, 24), glow(0xf2f6ff, { fog: false }), CX - 60, 40, -240, g).lookAt(CX, 0, 0);
     mesh(new THREE.CircleGeometry(10, 24), glow(0xffcc66, { fog: false }), CX - 20, 30, -250, g).lookAt(CX, 0, 0);
     // isola e mare di nubi
-    mesh(new THREE.CylinderGeometry(16, 15, 1.2, 28), lam(opt.ground), CX, -0.6, 0, g);
+    const ground = mesh(new THREE.CylinderGeometry(16, 15, 1.2, 28), lam(opt.ground), CX, -0.6, 0, g);
     mesh(new THREE.ConeGeometry(15, 26, 14), lam(opt.under), CX, -14, 0, g).rotation.x = Math.PI;
     mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: opt.clouds, fog: true }), CX, -40, 0, g);
     for (let i = 0; i < 16; i++) { const cl = mesh(new THREE.IcosahedronGeometry(6 + Math.random() * 8, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), CX - 150 + Math.random() * 300, -34 + Math.random() * 4, -150 + Math.random() * 300, g); cl.scale.y = 0.4; }
-    g.add(new THREE.HemisphereLight(opt.hemiSky, opt.hemiGround, 1.4));
-    const sun = new THREE.DirectionalLight(0xfff0d8, 1.5); sun.position.set(CX - 30, 40, -50); sun.target.position.set(CX, 0, 0); g.add(sun, sun.target);
+    g.add(new THREE.HemisphereLight(opt.hemiSky, opt.hemiGround, opt.hemiIntensity ?? 1.4));
+    const sun = new THREE.DirectionalLight(opt.sun ?? 0xfff0d8, opt.sunIntensity ?? 1.5);
+    const [sx, sy, sz] = opt.sunOffset ?? [-30, 40, -50];
+    sun.position.set(CX + sx, sy, sz);
+    sun.target.position.set(CX, 0, 0);
+    g.add(sun, sun.target);
     // area percorribile e bordo
     world.areas.push({ id, x0: CX - 15, x1: CX + 15, z0: -15, z1: 15 });
     for (let a = 0; a < Math.PI * 2; a += 0.06) solid({ x: CX + Math.cos(a) * 15.3, z: Math.sin(a) * 15.3, r: 0.6 });
@@ -42,7 +46,7 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     solid({ x: CX, z: 13.9, r: 1.0 });
     add({ id: 'ritorno-' + id, name: 'Il ponte di luce', pos: [CX, 1, 12.8], radius: 2, markerY: 2.8, desc: 'Torna al belvedere.', use: () => hooks.travel('belvedere') });
     info[id] = { CX, fog: opt.fog };
-    return { CX, g };
+    return { CX, g, ground };
   }
   // un oggetto speciale che compare quando l'enigma è risolto
   function premio(id, oggId, x, y, z, g, col) {
@@ -59,11 +63,28 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
   // sollevano, fanno un passo e riaffondano. Aria densa che sa di muschio; un sussurro continuo, il vento.
   // Prima della Selva una collina di fiori blu; tutto intorno l'erba di corallo; un sentiero di luce che dentro si perde.
   {
-    const { CX, g } = base('selva', { skyTop: 0x6a9aa0, skyHor: 0xdcefe6, ground: 0x47603e, under: 0x5a4a3c, clouds: 0xdcece4, hemiSky: 0xe8fff4, hemiGround: 0x34442c, fog: { c: 0xc4dccf, near: 22, far: 140 } });
-    const bark = lam(0x5a4a3a), barkD = lam(0x4a3c30);
-    const silver = [new THREE.MeshStandardMaterial({ color: 0xc8d8d0, metalness: 0.35, roughness: 0.45, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0x9fbcae, metalness: 0.3, roughness: 0.5, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0xdfe8e2, metalness: 0.4, roughness: 0.4, flatShading: true })];
+    const { CX, g, ground } = base('selva', {
+      skyTop: 0x568b91, skyHor: 0xd5e7d9, ground: 0x536b42, under: 0x584d43, clouds: 0xc8ded7,
+      hemiSky: 0xd1ebeb, hemiGround: 0x46553a, hemiIntensity: 1.1, sun: 0xffe7be, sunIntensity: 1.82, sunOffset: [46, 40, 23],
+      fog: { c: 0xc0d9ce, near: 15, far: 100 }
+    });
+    const positions = ground.geometry.attributes.position;
+    const moss = new THREE.Color(0x536b42), track = new THREE.Color(0x867752), tint = new THREE.Color();
+    const colors = new Float32Array(positions.count * 3);
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), z = positions.getZ(i);
+      const scuff = Math.exp(-((x + 0.6 * Math.sin(z * 0.4)) ** 2) / 14);
+      const patch = Math.sin(x * 0.6 + Math.cos(z * 0.38)) * Math.cos(z * 0.46 - x * 0.17);
+      tint.copy(moss).lerp(track, 0.58 * scuff).multiplyScalar(0.94 + 0.14 * patch).toArray(colors, i * 3);
+    }
+    ground.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    ground.material.color.setScalar(1);
+    ground.material.vertexColors = true;
+    ground.userData.ground = true;
+    const bark = lam(0x664f3f), barkD = lam(0x504237);
+    const silver = [new THREE.MeshStandardMaterial({ color: 0xb9cfd0, metalness: 0.14, roughness: 0.62, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0x87aca0, metalness: 0.10, roughness: 0.68, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0xdce5df, metalness: 0.16, roughness: 0.55, flatShading: true })];
     // nuvole basse dentro cui spariscono le chiome
-    for (let i = 0; i < 14; i++) { const c = mesh(new THREE.IcosahedronGeometry(5 + Math.random() * 4, 1), new THREE.MeshLambertMaterial({ color: 0xeef4f0, transparent: true, opacity: 0.85, flatShading: true }), CX - 18 + Math.random() * 36, 27 + Math.random() * 3, -18 + Math.random() * 30, g); c.scale.y = 0.35; c.userData.noShadow = true; }
+    for (let i = 0; i < 14; i++) { const c = mesh(new THREE.IcosahedronGeometry(5 + Math.random() * 4, 1), new THREE.MeshLambertMaterial({ color: 0xdcece4, transparent: true, opacity: 0.71, flatShading: true }), CX - 18 + Math.random() * 36, 27 + Math.random() * 3, -18 + Math.random() * 30, g); c.scale.y = 0.35; c.userData.noShadow = true; }
     // gli Antichi: tronchi enormi, radici che ogni tanto si sollevano
     const antichi = [];
     const posA = [[-11, -9], [-6, -12.5], [1, -13.5], [8, -11.5], [12, -6], [-13, -2], [13, 2], [-12, 6], [11, 8.5], [-7, 10.5], [6, 11.5]];
@@ -76,7 +97,7 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
       antichi.push({ tg, crown, roots, s: i * 1.7 }); solid({ x, z, r: r + 0.5 });
     });
     // erba di corallo, e la collina di fiori blu vicino al cancello
-    const coral = new THREE.MeshLambertMaterial({ color: 0xe8806a, flatShading: true }), coral2 = new THREE.MeshLambertMaterial({ color: 0xd8a070, flatShading: true });
+    const coral = new THREE.MeshLambertMaterial({ color: 0xca796c, flatShading: true }), coral2 = new THREE.MeshLambertMaterial({ color: 0xd5a67c, flatShading: true });
     const bladeG = new THREE.ConeGeometry(0.05, 0.45, 3);
     for (let i = 0; i < 160; i++) { const a = Math.random() * 6.28, rr = 2 + Math.random() * 12.5, b = mesh(bladeG, i % 3 ? coral : coral2, CX + Math.cos(a) * rr, 0.22, Math.sin(a) * rr, g); b.rotation.z = (Math.random() - 0.5) * 0.5; }
     mesh(new THREE.SphereGeometry(4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x557a4a), CX - 8, -1.6, 12, g).scale.y = 0.6;
@@ -84,8 +105,8 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, rr = Math.random() * 3.6; mesh(new THREE.SphereGeometry(0.07, 6, 4), blu, CX - 8 + Math.cos(a) * rr, 0.25 + Math.max(0, 0.6 - rr * 0.15), 12 + Math.sin(a) * rr, g); }
     solid({ x: CX - 8, z: 12, r: 3.2 });
     // il sentiero di luce: dal cancello entra nella Selva e poco a poco sparisce
-    const pathM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe6a0).multiplyScalar(1.6), transparent: true, depthWrite: false });
-    for (let k = 0; k < 14; k++) { const z = 12.4 - k * 0.9, m = mesh(new THREE.CircleGeometry(0.32, 12), pathM.clone(), CX + Math.sin(k * 0.6) * 0.5, 0.03, z, g); m.rotation.x = -Math.PI / 2; m.material.opacity = Math.max(0, 0.85 - k * 0.07); }
+    const pathM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe3af).multiplyScalar(1.75), transparent: true, depthWrite: false });
+    for (let k = 0; k < 14; k++) { const z = 12.4 - k * 0.9, m = mesh(new THREE.CircleGeometry(0.32, 12), pathM.clone(), CX + Math.sin(k * 0.6) * 0.5, 0.03, z, g); m.rotation.x = -Math.PI / 2; m.material.opacity = 0.86 * (1 - THREE.MathUtils.smoothstep(k, 0, 13)); }
     // l'Antico più vecchio, e le radici che chiudono la radura a nord
     const oldX = CX - 4, oldZ = -2.5;
     mesh(new THREE.CylinderGeometry(1.6, 2.4, 30, 12), barkD, oldX, 15, oldZ, g); solid({ x: oldX, z: oldZ, r: 2.4 });
@@ -104,7 +125,7 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     add({ id: 'selva-pesci', name: 'I pesci d\'aria', pos: [CX + 3, 1, 4], radius: 3, markerY: 2.6, desc: 'Nuotano nell\'aria, in banco.', use: () => { diario.creatura('pesci'); hooks.toast('🐟 Il banco di pesci d\'aria ti passa sopra la testa: si sente il fruscio delle pinne.'); } });
     // foglie argentate portate dal maestrale (da nord-ovest)
     const NL = 140, lp = new Float32Array(NL * 3); for (let i = 0; i < NL; i++) { lp[i * 3] = CX - 15 + Math.random() * 30; lp[i * 3 + 1] = Math.random() * 9; lp[i * 3 + 2] = -15 + Math.random() * 30; }
-    const leaves = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(lp, 3)), new THREE.PointsMaterial({ color: 0xe0ece6, size: 0.13 })); g.add(leaves);
+    const leaves = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(lp, 3)), new THREE.PointsMaterial({ color: 0xd5e8e4, size: 0.105 })); g.add(leaves);
     animated.push((t, dt) => { if (!g.visible) return;
       for (let i = 0; i < NL; i++) { lp[i * 3] += dt * (2.0 + (i % 5) * 0.4); lp[i * 3 + 2] += dt * (1.2 + (i % 3) * 0.3); lp[i * 3 + 1] += Math.sin(t * 2 + i) * dt * 0.4; if (lp[i * 3] > CX + 15) lp[i * 3] = CX - 15; if (lp[i * 3 + 2] > 15) lp[i * 3 + 2] = -15; }
       leaves.geometry.attributes.position.needsUpdate = true;
@@ -121,15 +142,31 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
   // venature dorate da cima a fondo; sui fianchi nemmeno un granello di sale; la cima tra nuvole basse e ferme;
   // alla base una bocca di caverna buia. Nessun animale, nessuna pianta. Dentro, pareti coperte di incisioni.
   {
-    const { CX, g } = base('monte', { skyTop: 0x4a4a62, skyHor: 0xcfc6b8, ground: 0x2c2a30, under: 0x34303a, clouds: 0xd0c8bc, hemiSky: 0xd8d4cc, hemiGround: 0x24222a, fog: { c: 0xbcb4a8, near: 30, far: 160 } });
-    const rock = lam(0x3a3640), rock2 = lam(0x302c36), gold = glow(0xe8b84a, { k: 1.6 });
+    const { CX, g } = base('monte', {
+      skyTop: 0x3e4966, skyHor: 0xb5b8c2, ground: 0x33343d, under: 0x3b3a4b, clouds: 0xb6b8c3,
+      hemiSky: 0xc9d9f0, hemiGround: 0x353544, hemiIntensity: 1.05,
+      sun: 0xffdfae, sunIntensity: 2.0, sunOffset: [-43, 26, 34],
+      fog: { c: 0xa5adbd, near: 27, far: 135 }
+    });
+    const rock = lam(0x414453), rock2 = lam(0x353540), gold = glow(0xe2a63e, { k: 1.34 });
     // la montagna, con le venature dorate che la attraversano da cima a fondo
-    const MZ = -26, MH = 46, MR = 20;
-    mesh(new THREE.ConeGeometry(MR, MH, 9), rock, CX + 2, MH / 2 - 2, MZ, g);
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + 0.2, pts = []; for (let k = 0; k <= 14; k++) { const u = k / 14, rr = MR * (1 - u) + 0.15, w = Math.sin(u * 9 + i) * 0.12; pts.push(new THREE.Vector3(CX + 2 + Math.cos(a + w) * rr, -2 + u * MH, MZ + Math.sin(a + w) * rr)); }
-      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.12, 4), gold, 0, 0, 0, g); }
+    const MZ = -26, MH = 46, MR = 20, sides = 9;
+    mesh(new THREE.ConeGeometry(MR, MH, sides), rock, CX + 2, MH / 2 - 2, MZ, g);
+    const sector = Math.PI * 2 / sides;
+    for (let i = 0; i < sides; i++) {
+      const azimuth = i * sector + 0.2, points = [];
+      for (let k = 0; k <= 14; k++) {
+        const height = k / 14;
+        const angle = azimuth + Math.sin(height * 9 + i) * 0.12;
+        // Project the vein onto the polygonal face instead of the circumscribed circle.
+        const faceAngle = THREE.MathUtils.euclideanModulo(Math.PI / 2 - angle, sector) - sector / 2;
+        const radius = MR * (1 - height) * Math.cos(sector / 2) / Math.cos(faceAngle) + 0.065;
+        points.push(new THREE.Vector3(CX + 2 + Math.cos(angle) * radius, -2 + height * MH, MZ + Math.sin(angle) * radius));
+      }
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, 0.12, 4), gold, 0, 0, 0, g);
+    }
     // nuvole basse e ferme intorno alla cima
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, c = mesh(new THREE.IcosahedronGeometry(6, 1), new THREE.MeshLambertMaterial({ color: 0xd8d2c8, flatShading: true }), CX + 2 + Math.cos(a) * 7, MH - 12, MZ + Math.sin(a) * 7, g); c.scale.y = 0.4; }
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, c = mesh(new THREE.IcosahedronGeometry(6, 1), new THREE.MeshLambertMaterial({ color: 0xc5c9d4, flatShading: true }), CX + 2 + Math.cos(a) * 7, MH - 12, MZ + Math.sin(a) * 7, g); c.scale.y = 0.4; }
     // la bocca della caverna, così buia che sembra assorbire la luce
     const mouth = mesh(new THREE.CircleGeometry(3, 24, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x000000 }), CX, 0, -13.9, g);
     // colline di roccia nuda (senza sale, senza piante)
@@ -137,13 +174,13 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     // la parete ai piedi del monte, con la nicchia chiusa e le incisioni
     mesh(new THREE.BoxGeometry(14, 7, 2), rock, CX, 3.5, -15, g); solid({ x: CX, z: -14.6, w: 14, d: 1.8 });
     const slab = mesh(new THREE.BoxGeometry(1.8, 2.4, 0.4), rock2, CX - 4.5, 1.2, -13.9, g);
-    const incTex = canvasTex(512, 256, c => { c.strokeStyle = 'rgba(200,170,110,.55)'; c.lineWidth = 3; for (let i = 0; i < 40; i++) { const x = Math.random() * 480 + 16, y = Math.random() * 220 + 18, s = 10 + Math.random() * 16; c.beginPath(); c.moveTo(x, y); c.lineTo(x + s * Math.cos(i), y + s * Math.sin(i * 1.3)); c.lineTo(x + s, y + s * 0.6); c.stroke(); } });
+    const incTex = canvasTex(512, 256, c => { c.strokeStyle = 'rgba(210,186,133,.62)'; c.lineWidth = 3; for (let i = 0; i < 40; i++) { const x = Math.random() * 480 + 16, y = Math.random() * 220 + 18, s = 10 + Math.random() * 16; c.beginPath(); c.moveTo(x, y); c.lineTo(x + s * Math.cos(i), y + s * Math.sin(i * 1.3)); c.lineTo(x + s, y + s * 0.6); c.stroke(); } });
     sign(10, 5, incTex, CX, 3.2, -13.98, 0, g);
     // tre pietre incise con le rune spezzate: Giulia le legge e le rune tornano intere
     const pietre = [[-6, -4], [0, -7], [6, -4]].map(([dx, dz], i) => {
       const x = CX + dx, z = dz; mesh(new THREE.BoxGeometry(1.4, 1.6, 0.5), rock2, x, 0.8, z, g); solid({ x, z, r: 0.9 });
-      const half = canvasTex(128, 128, c => { c.strokeStyle = '#8a7a5a'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(30, 20 + i * 8); c.lineTo(64, 64); c.lineTo(40, 108); c.stroke(); });
-      const full = canvasTex(128, 128, c => { c.strokeStyle = '#ffd88a'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(30, 20 + i * 8); c.lineTo(64, 64); c.lineTo(40, 108); c.moveTo(64, 64); c.lineTo(98, 30 - i * 4); c.moveTo(64, 64); c.lineTo(96, 104); c.stroke(); });
+      const half = canvasTex(128, 128, c => { c.strokeStyle = '#b4a07b'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(30, 20 + i * 8); c.lineTo(64, 64); c.lineTo(40, 108); c.stroke(); });
+      const full = canvasTex(128, 128, c => { c.strokeStyle = '#ffe0a2'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(30, 20 + i * 8); c.lineTo(64, 64); c.lineTo(40, 108); c.moveTo(64, 64); c.lineTo(98, 30 - i * 4); c.moveTo(64, 64); c.lineTo(96, 104); c.stroke(); });
       const face = sign(0.9, 0.9, half, x, 0.95, z + 0.26, 0, g);
       return { x, z, face, full, done: false };
     });
@@ -162,22 +199,61 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
   // il cielo, altre scendono sottoterra. Le più forti tornano indietro, verso la sorgente, come l'onda che si ritira
   // dalla spiaggia (da qui il nome). L'acqua è trasparente e fredda.
   {
-    const { CX, g } = base('risacca', { skyTop: 0x3a6aa8, skyHor: 0xd8ecff, ground: 0x6a8a7a, under: 0x5a6a6a, clouds: 0xe0f0ff, hemiSky: 0xe0f4ff, hemiGround: 0x3a4a5a, fog: { c: 0xcfe4f8, near: 35, far: 170 } });
-    const rv = canvasTex(256, 64, c => { const gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(127,212,255,.75)'); gr.addColorStop(0.5, 'rgba(232,251,255,.9)'); gr.addColorStop(1, 'rgba(127,212,255,.75)'); c.fillStyle = gr; c.fillRect(0, 0, 256, 64); c.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 40; i++) c.fillRect(Math.random() * 256, Math.random() * 64, 18, 2); });
+    const { CX, g } = base('risacca', {
+      skyTop: 0x3873a7, skyHor: 0xd4eaf3, ground: 0x668278, under: 0x566976, clouds: 0xd7e9f4,
+      hemiSky: 0xd5edf9, hemiGround: 0x485d69, hemiIntensity: 1.16,
+      sun: 0xffeacb, sunIntensity: 1.74, sunOffset: [-37, 39, 28],
+      fog: { c: 0xc3deed, near: 27, far: 145 }
+    });
+    const rv = canvasTex(256, 64, (ctx, width, height) => {
+      const banks = ctx.createLinearGradient(0, 0, 0, height);
+      banks.addColorStop(0, 'rgba(63,142,191,0)');
+      banks.addColorStop(0.18, 'rgba(55,151,205,.57)');
+      banks.addColorStop(0.54, 'rgba(119,205,224,.8)');
+      banks.addColorStop(0.84, 'rgba(57,146,193,.54)');
+      banks.addColorStop(1, 'rgba(63,142,191,0)');
+      ctx.fillStyle = banks;
+      ctx.fillRect(0, 0, width, height);
+      for (let i = 0; i < 40; i++) {
+        const x = Math.random() * width, y = Math.random() * height;
+        const length = 11 + i % 4 * 8;
+        const edge = Math.sin(Math.PI * y / height);
+        ctx.strokeStyle = `rgba(216,250,255,${(0.14 + i % 3 * 0.13) * edge})`;
+        ctx.lineWidth = i % 4 === 0 ? 1.7 : 0.85;
+        for (const start of [x, x - width]) {
+          ctx.beginPath();
+          ctx.moveTo(start, y);
+          ctx.quadraticCurveTo(start + length * 0.45, y + 1.3, start + length, y - 0.5);
+          ctx.stroke();
+        }
+      }
+    });
     rv.wrapS = rv.wrapT = THREE.RepeatWrapping;
     const flows = [];
-    const flow = (geo, x, y, z, speed, rotY = 0, rotX = -Math.PI / 2, k = 1.4, op = 0.85) => { const tex = rv.clone(); tex.needsUpdate = true; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(geo.parameters.width / 4, 1);
-      const m = mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1, 1, 1).multiplyScalar(k), transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false }), x, y, z, g); m.rotation.set(rotX, rotY, 0, 'YXZ'); flows.push({ tex, speed }); return m; };
+    function flow(geo, x, y, z, speed, rotY = 0, rotX = -Math.PI / 2, k = 1.4, op = 0.85, tint = 0xffffff) {
+      const tex = rv.clone();
+      tex.needsUpdate = true;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(geo.parameters.width / 4, 1);
+      const material = new THREE.MeshBasicMaterial({
+        map: tex, color: new THREE.Color(tint).multiplyScalar(k), transparent: true,
+        opacity: op, side: THREE.DoubleSide, depthWrite: false
+      });
+      const current = mesh(geo, material, x, y, z, g);
+      current.rotation.set(rotX, rotY, 0, 'YXZ');
+      flows.push({ tex, speed });
+      return current;
+    }
     // il letto del fiume, con correnti in direzioni diverse: la più forte torna indietro, verso la sorgente
-    flow(new THREE.PlaneGeometry(32, 5), CX, 0.05, -2, -0.5);             // verso la sorgente (ovest), forte
-    flow(new THREE.PlaneGeometry(30, 1.6), CX, 0.07, -3.2, 0.18);         // verso est
-    flow(new THREE.PlaneGeometry(6, 1.4), CX - 7, 0.08, -2, 0.25, Math.PI / 2);  // verso nord
-    flow(new THREE.PlaneGeometry(6, 1.4), CX + 9, 0.08, -2, -0.25, Math.PI / 2); // verso sud
+    flow(new THREE.PlaneGeometry(32, 5), CX, 0.05, -2, -0.5, 0, -Math.PI / 2, 1.15, 0.87, 0x8dd4e5);
+    flow(new THREE.PlaneGeometry(30, 1.6), CX, 0.07, -3.2, 0.18, 0, -Math.PI / 2, 1.3, 0.72, 0xd5fcff);
+    flow(new THREE.PlaneGeometry(6, 1.4), CX - 7, 0.08, -2, 0.25, Math.PI / 2, -Math.PI / 2, 1.22, 0.76, 0xbbe8ff);
+    flow(new THREE.PlaneGeometry(6, 1.4), CX + 9, 0.08, -2, -0.25, Math.PI / 2, -Math.PI / 2, 1.22, 0.76, 0x9fe5dc);
     // la sorgente, a ovest, dove tornano le correnti più forti
     mesh(new THREE.CylinderGeometry(1.4, 1.8, 1.2, 12), lam(0x8a9aa0), CX - 14.2, 0.2, -2, g); solid({ x: CX - 14.2, z: -2, r: 1.6 });
     // correnti che salgono verso il cielo, e altre che scendono sottoterra
-    const colonne = [[-9, -1.4], [-2, -3.0], [5, -1.2], [11, -2.6]].map(([dx, dz], i) => { const c = mesh(new THREE.CylinderGeometry(0.22, 0.4, 30, 10, 1, true), new THREE.MeshBasicMaterial({ map: (() => { const t = rv.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 6); flows.push({ tex: t, speed: 0, up: 0.6 + i * 0.1 }); return t; })(), color: new THREE.Color(1, 1, 1).multiplyScalar(1.5), transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }), CX + dx, 15, dz, g); c.userData.noShadow = true; return c; });
-    const gorghi = [[-4, -1.6], [8, -2.4]].map(([dx, dz]) => { const m = mesh(new THREE.RingGeometry(0.2, 1.1, 24, 1, 0, Math.PI * 1.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a8ac8).multiplyScalar(1.2), transparent: true, opacity: 0.8, side: THREE.DoubleSide }), CX + dx, 0.09, dz, g); m.rotation.x = -Math.PI / 2; return m; });
+    const colonne = [[-9, -1.4], [-2, -3.0], [5, -1.2], [11, -2.6]].map(([dx, dz], i) => { const c = mesh(new THREE.CylinderGeometry(0.22, 0.4, 30, 10, 1, true), new THREE.MeshBasicMaterial({ map: (() => { const t = rv.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 6); flows.push({ tex: t, speed: 0, up: 0.6 + i * 0.1 }); return t; })(), color: new THREE.Color(i % 2 ? 0xc5efff : 0x97e7ed).multiplyScalar(1.38), transparent: true, opacity: 0.64, side: THREE.DoubleSide, depthWrite: false }), CX + dx, 15, dz, g); c.userData.noShadow = true; return c; });
+    const gorghi = [[-4, -1.6], [8, -2.4]].map(([dx, dz]) => { const m = mesh(new THREE.RingGeometry(0.2, 1.1, 24, 1, 0, Math.PI * 1.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x337f9f).multiplyScalar(1.1), transparent: true, opacity: 0.62, side: THREE.DoubleSide }), CX + dx, 0.09, dz, g); m.rotation.x = -Math.PI / 2; return m; });
     const riverSolids = []; for (let x = CX - 15; x <= CX + 15; x += 1.2) riverSolids.push(solid({ x, z: -2, w: 1.3, d: 3.6 }));
     // cascate che cadono dal bordo dell'isola, una verso il basso e una verso l'alto
     const falls = [[-1, -12, 1], [1, 12, -1]].map(([s, y, dir]) => { const f = flow(new THREE.PlaneGeometry(4, 24), CX + s * 15.6, y, -2, 0, Math.PI / 2, 0, 1.3, 0.7); flows[flows.length - 1].up = 0.5 * dir; flows[flows.length - 1].tex.repeat.set(1, 5); return f; });
@@ -199,33 +275,38 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
 
   // ---------------------------------------------------------------- Solaria
   {
-    const { CX, g } = base('solaria', { skyTop: 0x6a7ad8, skyHor: 0xfff0d0, ground: 0xe8dcc0, under: 0xc8b898, clouds: 0xfff4e0, hemiSky: 0xfff4e0, hemiGround: 0x8a7a5a, fog: { c: 0xf8ead0, near: 40, far: 180 } });
+    const { CX, g } = base('solaria', {
+      skyTop: 0x6276bd, skyHor: 0xfbe9d2, ground: 0xe6d4ae, under: 0xb9a892, clouds: 0xf2e5df,
+      hemiSky: 0xe6eaff, hemiGround: 0x99805e, hemiIntensity: 1.12,
+      sun: 0xffdfa8, sunIntensity: 1.83, sunOffset: [-32, 38, 29],
+      fog: { c: 0xf1dfd3, near: 35, far: 160 }
+    });
     const gold = lam(0xe8c070), salt = K.saltWhite;
     // torri dorate e cupole di sale tutt'intorno alla piazza
     for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + 0.26, r = 12.5, x = CX + Math.cos(a) * r, z = Math.sin(a) * r; if (z > 10 && Math.abs(x - CX) < 4) continue;
       const hh = 6 + (i % 4) * 3; mesh(new THREE.CylinderGeometry(0.9, 1.2, hh, 8), i % 2 ? salt : gold, x, hh / 2, z, g); mesh(new THREE.ConeGeometry(1.3, 3, 8), gold, x, hh + 1.5, z, g);
-      if (i % 3 === 0) { mesh(new THREE.SphereGeometry(2.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf8f4ec, roughness: 0.18, metalness: 0.25 }), x + Math.cos(a) * 2.5, 0, z + Math.sin(a) * 2.5, g); }
+      if (i % 3 === 0) { mesh(new THREE.SphereGeometry(2.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfff2e4, roughness: 0.37, metalness: 0.10 }), x + Math.cos(a) * 2.5, 0, z + Math.sin(a) * 2.5, g); }
       solid({ x, z, r: 1.4 }); }
     // dal libro (cap. 11-12): guglie dorate, cupole di sale che riflettono la luce, ponti sospesi tra torri fluttuanti;
     // al centro una torre più alta di tutte, con in cima una luce dorata che gira; prati dorati e fiori che brillano di luce propria
-    const domeSalt = new THREE.MeshStandardMaterial({ color: 0xf8f4ec, roughness: 0.18, metalness: 0.25 });
+    const domeSalt = new THREE.MeshStandardMaterial({ color: 0xfff2e4, roughness: 0.37, metalness: 0.10 });
     const fl = []; [[-9, -9, 12], [9, -9, 14], [-11, 2, 10], [11, 3, 13]].forEach(([dx, dz, y], i) => { const tg = new THREE.Group(); tg.position.set(CX + dx, y, dz); g.add(tg);
       mesh(new THREE.CylinderGeometry(1.1, 0.5, 6, 8), gold, 0, 0, 0, tg); mesh(new THREE.ConeGeometry(1.3, 3.4, 8), gold, 0, 4.7, 0, tg); mesh(new THREE.SphereGeometry(1.4, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeSalt, 0, 3, 0, tg);
       mesh(new THREE.ConeGeometry(0.9, 2.6, 8), salt, 0, -4.2, 0, tg).rotation.x = Math.PI; fl.push({ tg, y, s: i }); });
-    const ponteM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0c8).multiplyScalar(1.6), transparent: true, opacity: 0.55 });
+    const ponteM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffdfaa).multiplyScalar(1.44), transparent: true, opacity: 0.61 });
     const ponti = [[0, 1], [0, 2], [1, 3]].map(([a, b]) => { const m = mesh(new THREE.BoxGeometry(0.5, 0.08, 1), ponteM, 0, 0, 0, g); return { m, a, b }; });
     const tower = new THREE.Group(); tower.position.set(CX, 0, -13.6); g.add(tower);
     mesh(new THREE.CylinderGeometry(1.6, 2.2, 30, 10), salt, 0, 15, 0, tower); mesh(new THREE.CylinderGeometry(2.0, 2.0, 1.6, 10), gold, 0, 30.6, 0, tower); mesh(new THREE.ConeGeometry(2.2, 4, 10), gold, 0, 33.4, 0, tower);
     const towerBeam = new THREE.Group(); towerBeam.position.y = 30.6; tower.add(towerBeam);
-    const beamM = mesh(new THREE.ConeGeometry(3, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), 17, 0, 0, towerBeam); beamM.rotation.z = Math.PI / 2;
-    halo(0xffe0a0, 8, 0, 30.6, 0, tower, 0.8); solid({ x: CX, z: -13.6, r: 2.4 });
+    const beamM = mesh(new THREE.ConeGeometry(3, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd697, transparent: true, opacity: 0.11, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), 17, 0, 0, towerBeam); beamM.rotation.z = Math.PI / 2;
+    halo(0xffe0a0, 8, 0, 30.6, 0, tower, 0.68); solid({ x: CX, z: -13.6, r: 2.4 });
     // prati dorati e fiori che brillano
     const flor = [glow(0xffe680, { k: 2.2 }), glow(0xffb0d0, { k: 2 }), glow(0xbfe8ff, { k: 2 })];
     for (let i = 0; i < 90; i++) { const a = Math.random() * 6.28, r = 9.4 + Math.random() * 4.6, x = CX + Math.cos(a) * r, z = Math.sin(a) * r; mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.35, 3), lam(0xc8a848), x, 0.17, z, g); mesh(new THREE.SphereGeometry(0.07, 6, 4), flor[i % 3], x, 0.37, z, g); }
     // il mercato di Solaria: banchi con le tende, ceste di sale, lanterne
     [[-6.5, -2.5], [6.5, -2.8], [-3.5, 4.5]].forEach(([dx, dz], i) => { const x = CX + dx, z = dz, tg = new THREE.Group(); tg.position.set(x, 0, z); tg.rotation.y = Math.atan2(-dx, -dz); g.add(tg);
       mesh(new THREE.BoxGeometry(2.2, 0.9, 0.9), lam(0xb08a52), 0, 0.45, 0, tg); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 4), lam(0x8a6a3a), s * 1.05, 1.1, 0.4, tg);
-      mesh(new THREE.BoxGeometry(2.4, 0.06, 1.3), lam([0xe8604a, 0x4a8ae8, 0xe8c04a][i]), 0, 2.2, 0.2, tg).rotation.x = 0.15;
+      mesh(new THREE.BoxGeometry(2.4, 0.06, 1.3), lam([0xbe6554, 0x5c80aa, 0xc5a246][i]), 0, 2.2, 0.2, tg).rotation.x = 0.15;
       for (let k = 0; k < 3; k++) { mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.24, 10), lam(0xb08a52), -0.7 + k * 0.7, 1.02, 0, tg); mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 10), glow(0xfff1c8, { k: 1.6 }), -0.7 + k * 0.7, 1.15, 0, tg); }
       mesh(new THREE.SphereGeometry(0.12, 8, 6), glow(0xffd88a, { k: 2.6 }), 1.0, 1.9, 0.5, tg); solid({ x, z, r: 1.3 }); });
     add({ id: 'solaria-mercato', name: 'Il mercato di Solaria', pos: [CX - 6.5, 1, -1.2], radius: 2.4, markerY: 2.8, desc: 'Banchi, ceste di sale, lanterne.',
@@ -234,7 +315,18 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
       fl.forEach(f => { f.tg.position.y = f.y + Math.sin(t * 0.5 + f.s) * 0.6; });
       ponti.forEach(p => { const A = fl[p.a].tg.position, B = fl[p.b].tg.position; p.m.position.set((A.x + B.x) / 2, (A.y + B.y) / 2 + 0.2, (A.z + B.z) / 2); p.m.scale.z = A.distanceTo(B); p.m.lookAt(B.x, B.y + 0.2, B.z); }); });
     // la piazza: lastre chiare, e al centro la cupola chiusa
-    mesh(new THREE.CylinderGeometry(9, 9, 0.06, 32), lam(0xf4ecdc), CX, 0.03, 0, g);
+    const plaza = mesh(new THREE.CylinderGeometry(9, 9, 0.06, 32), lam(0xf6edd9), CX, 0.03, 0, g);
+    const points = plaza.geometry.attributes.position, colors = new Float32Array(points.count * 3);
+    const center = new THREE.Color(0xf8f0e2), edge = new THREE.Color(0xdac6a9), stone = new THREE.Color();
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i), z = points.getZ(i);
+      stone.copy(center).lerp(edge, Math.hypot(x, z) / 9)
+        .multiplyScalar(0.98 + 0.025 * Math.cos(x * 2.3 + z * 1.8)).toArray(colors, i * 3);
+    }
+    plaza.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    plaza.material.vertexColors = true;
+    plaza.material.color.setScalar(1);
+    plaza.userData.ground = true;
     const dome = mesh(new THREE.SphereGeometry(2.4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), salt, CX, 0, -6, g); solid({ x: CX, z: -6, r: 2.6 });
     const domeGlow = halo(0xffe8a0, 8, CX, 2.2, -6, g, 0), domeLit = glow(0xfff4d8, { k: 1.4 });
     // tre specchi di luce: Sophia li accende, e i raggi vanno alla cupola
@@ -259,6 +351,12 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
       specchi.forEach(s => { s.ray.material.opacity = s.on ? 0.6 + Math.sin(t * 4) * 0.15 : 0; s.disc.material.emissiveIntensity = s.on ? 2.2 : 0; });
       domeGlow.material.opacity = accesa ? 0.8 + Math.sin(t * 2) * 0.1 : 0; dome.material = accesa ? domeLit : salt;
       doves.forEach(o => { const a = t * 0.6 + o.s; o.d.position.set(CX + Math.cos(a) * 4, 4 + Math.sin(t + o.s) * 0.5, -6 + Math.sin(a) * 4); o.d.rotation.y = -a; o.d.children.forEach(c => { if (c.userData.s) c.rotation.z = c.userData.s * Math.sin(t * 12 + o.s) * 0.5; }); }); });
+    const brushedGold = new THREE.MeshStandardMaterial({
+      color: 0xd8a656, metalness: 0.18, roughness: 0.48, flatShading: true
+    });
+    g.traverse(object => {
+      if (object.material === gold) object.material = brushedGold;
+    });
   }
 
   // i cancelli del belvedere: quando un cammino è aperto, il velo si dirada
