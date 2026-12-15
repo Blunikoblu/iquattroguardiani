@@ -4,12 +4,13 @@
 // Sincronizzazione: solo messaggi brevi e validati (net.act). Ciò che dipende dall'ora (la marea) è calcolato
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
-import { h } from './util.js?v=202612111552';
-import { tideState, zoneOf } from './world.js?v=202612111552';
-import { RUNE_CACCIA } from './rune.js?v=202612111552';
-import { drawRune } from './secrets.js?v=202612111552';
-import { testo } from './testi.js?v=202612111552';
-import { AVATARS } from './config.js?v=202612111552';
+import { h } from './util.js?v=202612151133';
+import { tideState, zoneOf } from './world.js?v=202612151133';
+import { RUNE_CACCIA } from './rune.js?v=202612151133';
+import { drawRune } from './secrets.js?v=202612151133';
+import { testo } from './testi.js?v=202612151133';
+import { AVATARS } from './config.js?v=202612151133';
+import { artGeometry, assignArt } from './marechiaro.js?v=202612151133';
 
 const NOMEG = Object.fromEntries(AVATARS.map(a => [a.id, a.nome]));
 
@@ -38,7 +39,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   abitanti.push({ x: -2.9, z: 13.4 }, { x: LX + 1, z: 5.6 });
 
   // ---------------------------------------------------------------- creature
-  const catPos = [[-4.1, 13.15], [13.2, 18.8], [-12.4, 15.3]];
+  const catPos = [[-4.1, 13.15], [10.27, 17.22], [-9.25, 13.50]];
   catPos.forEach(([x, z], i) => add({ id: 'gatto-' + i, name: 'Un gatto del porto', pos: [x, 0.3, z], radius: 1.8, markerY: 0.8, desc: 'Dorme al sole.',
     use: () => { diario.creatura('gatto'); hooks.toast(me().av === 'luca' ? testo('gatto-luca', 'gatto-g') : testo('gatto-g')); } }));
   // il granchio della grotta: cammina di lato vicino al lago
@@ -46,9 +47,45 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   { const cm = lam(0xc0503a); const b = mesh(new THREE.SphereGeometry(0.16, 10, 8), cm, 0, 0.1, 0, crab); b.scale.set(1.3, 0.55, 1);
     for (const s of [-1, 1]) { mesh(new THREE.SphereGeometry(0.06, 8, 6), cm, s * 0.2, 0.12, -0.12, crab); for (let k = 0; k < 3; k++) { const l = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 4), cm, s * 0.2, 0.06, 0.04 * k - 0.02, crab); l.rotation.z = s * 1.0; } }
     for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.025, 6, 4), glow(0x111111, { k: 1 }), s * 0.05, 0.18, -0.14, crab); }
+  const crabLegs = [], crabClaws = [];
+  if (['GranchioGrotta', 'ChelaGranchio', 'ZampaGranchio'].every(artGeometry)) {
+    assignArt(crab.children[0], 'GranchioGrotta');
+    for (const piece of crab.children.slice(1)) piece.visible = false;
+    for (const side of [-1, 1]) {
+      const claw = mesh(artGeometry('ChelaGranchio'), null, 0, 0, 0, crab);
+      assignArt(claw, 'ChelaGranchio');
+      claw.position.set(side * 0.121, 0.133, -0.09);
+      claw.scale.x = side;
+      crabClaws.push({ claw, side });
+      for (let i = 0; i < 4; i++) {
+        const leg = mesh(artGeometry('ZampaGranchio'), null, 0, 0, 0, crab);
+        assignArt(leg, 'ZampaGranchio');
+        leg.position.set(side * 0.151, 0.08, (i - 0.69) * 0.054);
+        leg.scale.x = side;
+        leg.rotation.y = side * (1.5 - i) * 0.24;
+        crabLegs.push({ leg, side, i });
+      }
+    }
+  }
   const crabObj = add({ id: 'granchio', name: 'Un granchio', pos: [GX - 8, 0.2, CZ + 5], radius: 1.8, markerY: 0.7, desc: 'Cammina di lato.',
     use: () => { diario.creatura('granchio'); hooks.toast('🦀 Il granchio si ferma, alza le chele e riparte di lato, verso i sassi.'); } });
-  animated.push((t) => { if (!gG.visible) return; const a = t * 0.12; const x = GX - 8 + Math.sin(a) * 2.2, z = CZ + 5 + Math.sin(a * 0.7) * 0.8; crab.position.set(x, 0.02, z); crab.rotation.y = 0.3; crabObj.pos.set(x, 0.2, z); });
+  animated.push((t, dt, context) => {
+    if (!gG.visible) return;
+    const a = t * 0.12;
+    const x = GX - 8 + Math.sin(a) * 2.2, z = CZ + 5 + Math.sin(a * 0.7) * 0.8;
+    crab.position.set(x, 0.02, z);
+    crab.rotation.y = 0.3;
+    crabObj.pos.set(x, 0.2, z);
+    const player = context?.me;
+    if (!player || Math.hypot(player.x - x, player.z - z) > 10) return;
+    const step = Math.abs(Math.cos(a)) * 0.19;
+    for (const { leg, side, i } of crabLegs) {
+      const phase = t * 11 + i * Math.PI + (side < 0 ? Math.PI : 0);
+      leg.rotation.z = side * step * Math.max(0, Math.sin(phase));
+      leg.rotation.y = side * ((1.5 - i) * 0.24 + step * Math.cos(phase));
+    }
+    for (const { claw, side } of crabClaws) claw.rotation.z = side * 0.12 * Math.sin(t * 3.2 + side);
+  });
   const butterflies=[];
   const wingShape=new THREE.Shape();
   wingShape.moveTo(0,.01);wingShape.bezierCurveTo(.12,-.17,.23,-.13,.20,.01);
@@ -116,7 +153,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
     const o = world.objects.find(o => o.hidden && o.secret && !diario.has(o.secret) && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 10);
     if (!o) return false; hooks.toast('🪨 La pietra marrone vibra: qui vicino c\'è qualcosa da scoprire.'); o.revealUntil = now() + 12; return true; } });
   // Luca chiama gli animali vicini
-  const gull = K.createGull(gM); gull.visible = false;
+  const gull = K.createGull(gM,true); gull.visible = false;
   let gullT = 0, gullFrom = new THREE.Vector3(), gullTo = new THREE.Vector3();
   powers.spot({ id: 'natura-richiamo', x: 0, z: 0, r: 1e9, who: ['luca'], act: (g, local) => {
     if (!local) return false; const p = me(), z = zoneOf(p.x, p.z);
@@ -656,7 +693,19 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
     for (let i = 0; i < 4; i++) { const p = mesh(new THREE.CircleGeometry(0.3 + Math.random() * 0.3, 14), new THREE.MeshLambertMaterial({ color: 0x3f8ab8, emissive: 0x0a2a40 }), -18 + i * 1.8, 0.06, 12.9 + (i % 2) * 1.6, gM); p.rotation.x = -Math.PI / 2; } }
   const pod2 = [];
   for (let i = 0; i < 3; i++) { const d = new THREE.Group(); gM.add(d); const dm = lam(0x8fa4b8); const b = mesh(new THREE.SphereGeometry(1, 12, 8), dm, 0, 0, 0, d); b.scale.set(0.24, 0.22, 0.75);
-    const f = mesh(new THREE.ConeGeometry(0.07, 0.24, 4), lam(0x7a8ea4), 0, 0.22, 0.05, d); f.rotation.x = -0.5; f.scale.z = 0.35; box(0.5, 0.03, 0.14, 0x7a8ea4, 0, 0, 0.8, d); d.visible = false; pod2.push(d); }
+    const f = mesh(new THREE.ConeGeometry(0.07, 0.24, 4), lam(0x7a8ea4), 0, 0.22, 0.05, d);
+    f.rotation.x = -0.5;
+    f.scale.z = 0.35;
+    const tail = box(0.5, 0.03, 0.14, 0x7a8ea4, 0, 0, 0.8, d);
+    if (assignArt(b, 'Tursiope')) f.visible = false;
+    if (assignArt(tail, 'CodaTursiope')) {
+      tail.position.set(0, 0.03, 0.77);
+      tail.rotation.x = Math.PI / 2;
+      d.userData.flukes = tail;
+    }
+    d.visible = false;
+    pod2.push(d);
+  }
   let dolT = 0; // secondi da quando sono stati chiamati (0 = non attivi)
   const DOL_DUR = 180;
   function chiamaDelfini(local, g) {
@@ -683,6 +732,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
       const ph = ((t * 0.7 + i * 0.33) % 1), j = Math.sin(ph * Math.PI);
       const x = bx + i * 1.4 + (u >= 1 ? Math.cos(t * 0.5 + i * 2) * 2 : 0), z = bz + i * 0.7 + (u >= 1 ? Math.sin(t * 0.5 + i * 2) * 1.2 : 0);
       d.visible = true; d.position.set(x, -0.45 + j * 1.3, z); d.rotation.order = 'YXZ'; d.rotation.set(Math.cos(ph * Math.PI) * 0.9, u < 1 ? Math.PI / 2 - 0.35 : t * 0.5 + i * 2 + Math.PI, 0);
+      if (d.userData.flukes) d.userData.flukes.rotation.x = Math.PI / 2 + Math.sin(ph * Math.PI * 2) * 0.18;
     });
   }
 
