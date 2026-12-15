@@ -5,7 +5,7 @@
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
 import { h } from './util.js?v=202612151133';
-import { tideState, zoneOf } from './world.js?v=202612151133';
+import { tideState, zoneOf } from './world.js?v=202612151845';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { drawRune } from './secrets.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
@@ -506,7 +506,7 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   const rimM = glow(0xfff0c8, { k: 2.2 });
   plat.forEach((p, i) => {
     const top = mesh(new THREE.CylinderGeometry(p.r, p.r * 0.92, 0.35, 20), K.islandMat, p.x, p.h - 0.175, p.z, platG);
-    const und = mesh(new THREE.ConeGeometry(p.r * 0.9, p.r * 2.2, 10), K.islandUnder, p.x, p.h - 0.35 - p.r * 1.1, p.z, platG); und.rotation.x = Math.PI;
+    const und = mesh(K.gardenRock(p.r*.9,p.r*2.2,i*1.73,1,9), K.ledgeMat, p.x, p.h - 0.35 - p.r * 1.1, p.z, platG); und.rotation.x = Math.PI;
     const rim = mesh(new THREE.TorusGeometry(p.r, 0.03, 4, 32), rimM, p.x, p.h + 0.01, p.z, platG); rim.rotation.x = Math.PI / 2;
     p.meshes = [top, und, rim];
     if (p.cp) { const ring = mesh(new THREE.TorusGeometry(0.7, 0.06, 6, 24), glow(0x9fe8ff, { k: 2.4 }), p.x, p.h + 1.2, p.z, platG); p.ring = ring; }
