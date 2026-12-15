@@ -2,6 +2,7 @@
 // così le animazioni (camminata, saluto, festa, risata, incontro, attesa) valgono per tutti.
 // Guardano verso -Z, come la camera con yaw = 0.
 import * as THREE from 'three';
+import { artGeometry, attachArtCloth, replaceArt } from './marechiaro.js?v=202612151133';
 
 const cache = new Map();
 const G = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
@@ -50,8 +51,8 @@ function arm(parent, x, y, upper, lower, radius, sleeve, skin, short) {
   a.hand.scale.set(0.86, 1.18, 0.72);
   return a;
 }
-function hairCap(r, material, scale, radius, back = 1.98) {
-  const geo = G('haircap-' + radius + '-' + back, () => {
+function hairCap(r, material, scale, radius, back = 1.98, waves = false) {
+  const geo = G('haircap-' + radius + '-' + back + '-' + waves, () => {
     const slices = 24, rings = 10;
     const pos = [], indices = [];
     for (let row = 0; row <= rings; row++) for (let col = 0; col <= slices; col++) {
@@ -59,7 +60,8 @@ function hairCap(r, material, scale, radius, back = 1.98) {
       const front = (1 + Math.cos(phi)) / 2;
       const edge = back - (back - 1.16) * Math.pow(front, 1.5) + Math.sin(phi * 3) * 0.035 * front;
       const theta = row / rings * edge;
-      pos.push(Math.sin(theta) * Math.sin(phi) * radius * 1.025, Math.cos(theta) * radius, -Math.sin(theta) * Math.cos(phi) * radius);
+      const surface = radius + (waves ? 0.004 * Math.cos(phi * 8 + theta * 5) * Math.sin(theta) : 0);
+      pos.push(Math.sin(theta) * Math.sin(phi) * surface * 1.025, Math.cos(theta) * surface, -Math.sin(theta) * Math.cos(phi) * surface);
       if (row && col) {
         const c = row * (slices + 1) + col, b = c - slices - 1;
         indices.push(b - 1, c, c - 1, b - 1, b, c);
@@ -73,40 +75,65 @@ function hairCap(r, material, scale, radius, back = 1.98) {
 }
 const blob = (parent, mat, list) => list.forEach(([x, y, z, r, sx = 1, sy = 1, sz = 1]) => { const m = part(sph(r, 12, 10), mat, x, y, z, parent); m.scale.set(sx, sy, sz); });
 function face(r, o, s) {
-  const H = r.head, skin = std(o.skin ?? SKIN), white = std(0xfff7ee, { roughness: 0.3 }), iris = std(o.iris ?? 0x5a3a22, { roughness: 0.25 }), dark = flat(0x1a120c), brow = std(o.brow ?? o.hair);
-  // Profilo con tempie, mandibola e mento distinti.
-  const skull = G('skull-profile', () => {
-    const geo = new THREE.SphereGeometry(0.2, 32, 24);
-    const v = geo.attributes.position;
-    for (let i = 0; i < v.count; i++) {
-      const x = v.getX(i), y = v.getY(i), z = v.getZ(i);
-      const jaw = THREE.MathUtils.smoothstep(-y, 0.025, 0.18);
-      const front = Math.max(0, -z / 0.2);
-      const cheek = Math.exp(-Math.pow((y + 0.057) / 0.047, 2)) * Math.min(1, Math.abs(x) / 0.12);
-      v.setXYZ(i, x * (0.97 - jaw * 0.23 + cheek * 0.044), y * 1.035,
-        z * 0.95 - front * jaw * 0.023);
+  const H = r.head, skin = std(o.skin ?? (o.sculpted ? 0xdba886 : SKIN)), white = std(0xfff7ee, { roughness: 0.3 }), iris = std(o.iris ?? 0x5a3a22, { roughness: 0.25 }), dark = flat(0x1a120c), brow = std(o.brow ?? o.hair);
+  const sculpt = o.sculpted && artGeometry('VoltoAdulto');
+  const sculptScale = s / 0.85;
+  const faceWidth = o.faceWidth ?? 1;
+  if (sculpt) {
+    const tone = o.skin ? 0xf0dfd6 : 0xffffff;
+    part(sculpt, std(tone, { vertexColors: true, roughness: .8 }), 0, 0, 0, H)
+      .scale.set(sculptScale * faceWidth, sculptScale, sculptScale);
+  } else {
+    // Profilo con tempie, mandibola e mento distinti.
+    const skull = G('skull-profile', () => {
+      const geo = new THREE.SphereGeometry(0.2, 32, 24);
+      const v = geo.attributes.position;
+      for (let i = 0; i < v.count; i++) {
+        const x = v.getX(i), y = v.getY(i), z = v.getZ(i);
+        const jaw = THREE.MathUtils.smoothstep(-y, 0.025, 0.18);
+        const front = Math.max(0, -z / 0.2);
+        const cheek = Math.exp(-Math.pow((y + 0.057) / 0.047, 2)) * Math.min(1, Math.abs(x) / 0.12);
+        v.setXYZ(i, x * (0.97 - jaw * 0.23 + cheek * 0.044), y * 1.035,
+          z * 0.95 - front * jaw * 0.023);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    });
+    part(skull, skin, 0, 0, 0, H).scale.setScalar(s);
+    for (const side of [-1, 1]) {
+      const ear = part(sph(0.032 * s, 12, 8), skin, side * 0.183 * s, -0.024 * s, 0.018 * s, H);
+      ear.scale.set(0.61, 1.18, 0.78);
+      const hollow = part(sph(0.019 * s, 10, 8), std(shade(o.skin ?? SKIN, 0.76)),
+        side * 0.19 * s, -0.026 * s, -0.003 * s, H);
+      hollow.scale.set(0.55, 1.1, 0.44);
     }
-    geo.computeVertexNormals();
-    return geo;
-  });
-  part(skull, skin, 0, 0, 0, H).scale.setScalar(s);
-  for (const side of [-1, 1]) {
-    const ear = part(sph(0.032 * s, 12, 8), skin, side * 0.183 * s, -0.024 * s, 0.018 * s, H);
-    ear.scale.set(0.61, 1.18, 0.78);
-    const hollow = part(sph(0.019 * s, 10, 8), std(shade(o.skin ?? SKIN, 0.76)),
-      side * 0.19 * s, -0.026 * s, -0.003 * s, H);
-    hollow.scale.set(0.55, 1.1, 0.44);
   }
   r.eyes = [];
   for (const sx of [-1, 1]) {
-    const eg = new THREE.Group(); eg.position.set(sx * 0.072 * s, 0.012 * s, -0.171 * s); H.add(eg);
-    const w = part(sph(0.032 * s, 14, 10), white, 0, 0, 0, eg); w.scale.set(1, 0.61, 0.46);
-    part(sph(0.016 * s, 12, 10), iris, 0, -0.003 * s, -0.016 * s, eg).scale.set(1, 1.08, 0.5);
-    part(sph(0.008 * s, 8, 6), dark, 0, -0.003 * s, -0.026 * s, eg).scale.set(1, 1, 0.4);
-    part(sph(0.0036 * s, 6, 4), flat(0xffffff), sx * 0.01 * s - 0.006 * s, 0.014 * s, -0.031 * s, eg);
+    const eg = new THREE.Group();
+    eg.position.set(sx * (sculpt ? .066 * sculptScale * faceWidth : .072 * s), sculpt ? .010 * sculptScale : .012 * s,
+      sculpt ? -.139 * sculptScale : -.171 * s);
+    H.add(eg);
+    const w = part(sph(0.032 * s, 14, 10), white, 0, 0, 0, eg);
+    w.scale.set(sculpt ? 1.12 : 1, sculpt ? 0.86 : 0.61, 0.46);
+    const irisRadius = sculpt ? .021 : .016;
+    part(sph(irisRadius * s, 12, 10), iris, 0, -0.003 * s, -0.016 * s, eg).scale.set(1, 1.08, 0.5);
+    part(sph((sculpt ? .011 : .008) * s, 8, 6), dark, 0, -0.003 * s, -0.028 * s, eg).scale.set(1, 1, 0.4);
+    part(sph((sculpt ? .005 : .0036) * s, 6, 4), flat(0xffffff), sx * 0.01 * s - 0.006 * s, 0.014 * s, -0.034 * s, eg);
     r.eyes.push(eg);
-    const b = part(cap(0.007 * s, 0.055 * s), brow, sx * 0.075 * s, 0.048 * s, -0.174 * s, H); b.rotation.z = Math.PI / 2 - sx * 0.12;
+    if (sculpt) {
+      const curve = G('adult-brow', () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-.028, -.005, .006), new THREE.Vector3(-.014, .004, -.003),
+        new THREE.Vector3(.006, .006, -.004), new THREE.Vector3(.027, -.003, .005)
+      ]), 8, .0042, 5, false));
+      part(curve, brow, sx * .069 * sculptScale * faceWidth, .046 * sculptScale, -.143 * sculptScale, H)
+        .scale.set(sx * sculptScale, sculptScale, sculptScale);
+    } else {
+      const b = part(cap(0.007 * s, 0.055 * s), brow, sx * 0.075 * s, 0.048 * s, -0.174 * s, H);
+      b.rotation.z = Math.PI / 2 - sx * 0.12;
+    }
   }
+  if (sculpt) return;
   const nose = part(sph(0.023 * s, 12, 10), skin, 0, -0.029 * s, -0.186 * s, H);
   nose.scale.set(0.64, 1.34, 1.06);
   nose.rotation.x = -0.2;
@@ -159,6 +186,15 @@ function kid(c, r, o) {
   r.head.scale.setScalar(0.87);
   const shoulder = 0.17 * s * bw, sleeveRadius = (o.big ? 0.060 : 0.049) * s;
   r.arms = [-1, 1].map(side => arm(r.body, side * shoulder, 0.36 * s, 0.156 * s, 0.149 * s, sleeveRadius, sleeve, skin, o.short));
+  if (o.sculpted && artGeometry('ManoAdulti')) {
+    r.arms.forEach(({hand, lowerLength}, i) => {
+      const scale = 0.65 * s;
+      hand.geometry = artGeometry('ManoAdulti');
+      hand.scale.set((i ? 1 : -1) * scale, scale, scale);
+      hand.position.set(0, -lowerLength + 0.19 * scale, 0);
+    });
+    part(cap(0.048 * s, 0.082 * s), skin, 0, 0.474 * s, 0.004, r.body);
+  }
   r.stone = part(ico(0.05 * s, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.2) }), 0, -0.178 * s, -0.046 * s, r.arms[1].lower);
   r.stone.visible = false;
   r.legs = [-1, 1].map(side => leg(r.g, side * 0.086 * s, r.hip, 0.252 * s, 0.249 * s, 0.066 * s, pants, skin, shoe, sole, o.shorts));
@@ -188,7 +224,23 @@ function adult(r, o) {
   const t = part(cap(0.19, 0.3), cloth, 0, 0.3, 0, r.body); t.scale.set(1.05, 1, 0.8);
   if(o.apron){
     const apron = o.robe ? wovenCloth(o.apron) : std(o.apron);
-    part(box(.32,.44,.026),apron,0,.146,-.157,r.body);
+    const apronPanel = G('adult-apron-panel', () => {
+      const geometry = new THREE.PlaneGeometry(0.35, 0.44, 10, 7).rotateY(Math.PI);
+      const positions = geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i), y = positions.getY(i);
+        const drop = (0.22 - y) / 0.44;
+        const edge = Math.abs(x) / 0.175;
+        const crease = Math.cos(x * 47 + drop * 2.8) * (0.005 + 0.008 * drop);
+        positions.setXYZ(i,
+          x * (0.76 + 0.24 * drop),
+          y + (0.011 * edge * edge) * drop,
+          0.036 * edge * edge - 0.017 * drop - crease);
+      }
+      geometry.computeVertexNormals();
+      return geometry;
+    });
+    part(apronPanel,apron,0,.146,-.174,r.body);
     part(box(.345,.038,.036),std(o.apron),0,.19,-.177,r.body);
     if(o.robe)part(box(.17,.13,.028),apron,.057,.086,-.175,r.body);
   }
@@ -198,8 +250,11 @@ function adult(r, o) {
       const p=geo.attributes.position;
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);
-        const fold=1+(.05+(.36-y)*.087)*Math.cos(a*11);
-        p.setXYZ(i,x*fold,y,z*fold*.83);
+        const drop = (0.36 - y) / 0.72;
+        const fold = 1 + (0.034 + drop * 0.115) * Math.cos(a * 9 + drop * 1.65)
+          + 0.029 * Math.cos(a * 4 - drop * 2.2);
+        const hem = drop ** 5 * (0.012 * Math.sin(a * 5) + 0.008 * Math.cos(a * 9));
+        p.setXYZ(i, x * fold, y + hem, z * fold * 0.83);
       }
       geo.computeVertexNormals();return geo;
     });
@@ -207,15 +262,25 @@ function adult(r, o) {
     part(box(.28,.067,.033),std(shade(o.cloth,.66)),0,-.688,-.221,r.body);
   }
   r.headY = 0.76;
-  face(r, { hair: o.hair, iris: o.iris ?? 0x4a3a2a, brow: o.hair, skin: o.skin ?? 0xdba886 }, 0.85);
+  face(r, { hair: o.hair, iris: o.iris ?? 0x4a3a2a, brow: o.hair, skin: o.skin, sculpted: true, faceWidth: o.faceWidth }, 0.85);
   const H = r.head;
-  hairCap(r, hairM, 0.85, 0.215, o.long ? 2.05 : 1.77);
+  hairCap(r, hairM, 0.85, 0.219, o.long ? 2.12 : 1.88, true);
   if (o.long) blob(H, hairM, [[0, -0.12, 0.13, 0.15, 1.1, 1.4, 0.6], [-0.15, -0.1, 0.0, 0.07, 0.8, 1.6, 1], [0.15, -0.1, 0.0, 0.07, 0.8, 1.6, 1]]);
   if (o.bun) blob(H, hairM, [[0, 0.12, 0.17, 0.08]]);
   if (o.beard) { blob(H, hairM, [[0, -0.1, -0.12, 0.11, 1.2, 0.9, 0.7], [-0.09, -0.04, -0.13, 0.06], [0.09, -0.04, -0.13, 0.06]]); blob(H, hairM, [[-0.05, -0.04, -0.17, 0.035, 1.3, 0.6, 0.6], [0.05, -0.04, -0.17, 0.035, 1.3, 0.6, 0.6]]); }
   if (o.cap) { const cm = std(o.cap); const c1 = part(sph(0.185, 16, 10), cm, 0, 0.105, 0.013, H); c1.scale.set(1.04, 0.5, 1.03); part(box(0.2, 0.02, 0.12), cm, 0, 0.06, -0.2, H); }
   if (o.scarf) { hairCap(r, std(o.scarf), 0.85, 0.226, 2.0); }
   r.arms = [-1, 1].map(side => arm(r.body, side * 0.22, 0.48, 0.21, 0.20, 0.059, cloth, skin, false));
+  const handGeometry = artGeometry('ManoAdulti');
+  if (handGeometry) {
+    r.arms.forEach(({hand}, index) => {
+      hand.geometry = handGeometry;
+      hand.position.set(0, 0, 0);
+      hand.scale.set(index ? 1 : -1, 1, 1);
+    });
+  }
+  const neck = part(cap(0.062, 0.082), skin, 0, 0.654, 0.015, r.body);
+  neck.scale.z = 0.92;
   if (o.basket) {
     const b = new THREE.Group(); b.position.set(0, -0.23, -0.14); r.arms[1].lower.add(b);
     part(cyl(.20,.15,.23,18),wovenCloth(0xb79464),0,-.1,0,b);
@@ -228,24 +293,107 @@ function adult(r, o) {
   }
   r.legs = o.robe ? [] : [-1, 1].map(side => leg(r.g, side * 0.10, r.hip, 0.34, 0.342, 0.072, pants, skin, std(0x3a2e26), std(0x605144), false));
 }
+const MARECHIARO_ART = {
+  marco: {
+    name: 'Marco', hip: .635, headY: .701, headScale: 1.18, torsoScale: [.94, 1, 1.04],
+    eyes: [.047, .01, -.095], shoulders: [.158, .413], arm: [.206, .187],
+    leg: [.084, .298, .282], shoeScale: [1.09, 1.03, 1.15], stone: [.024, -.237, -.033]
+  },
+  sophia: {
+    name: 'Sophia', hip: .613, headY: .670, headScale: 1.14, torsoScale: [1, 1, 1],
+    eyes: [.046, .01, -.095], shoulders: [.151, .402], arm: [.197, .184],
+    leg: [.078, .285, .273], shoeScale: [1, 1, 1], stone: [.024, -.234, -.032],
+    tail: [0, .121, .107]
+  },
+  giulia: {
+    name: 'Giulia', hip: .622, headY: .669, headScale: 1.14, torsoScale: [1, 1, 1],
+    eyes: [.046, .01, -.095], shoulders: [.149, .405], arm: [.200, .187],
+    leg: [.082, .288, .279], shoeScale: [1, 1, 1], stone: [.024, -.237, -.033],
+    book: true
+  },
+  luca: {
+    name: 'Luca', hip: .513, headY: .574, headScale: 1.095, torsoScale: [1, 1, 1],
+    eyes: [.046, .01, -.095], shoulders: [.134, .335], arm: [.164, .153],
+    leg: [.071, .238, .220], shoeScale: [1, 1, 1], stone: [.019, -.193, -.030]
+  },
+  tonino: {
+    name: 'Tonino', hip: .74, headY: .717, headScale: 1, torsoScale: [1, 1, 1],
+    eyes: [.042, .007, -.087], shoulders: [.208, .464], arm: [.21, .20],
+    leg: [.100, .34, .342], shoeScale: [1, 1, 1]
+  }
+};
+
+function finishMarechiaroAvatar(r, profile) {
+  const { name, eyes, shoulders, arm: armLengths, leg: legDimensions } = profile;
+  const pieces = ['Torso', 'Head', 'Eye', 'ArmCloth', 'Hand', 'LegCloth', 'Boot'];
+  if (profile.tail) pieces.push('Tail');
+  if (profile.book) pieces.push('Book');
+  if (!pieces.every(piece => artGeometry(name + piece))) return;
+  r.artSkeletons = [];
+  r.hip = profile.hip;
+  r.headY = profile.headY;
+  replaceArt(r.body, name + 'Torso').scale.set(...profile.torsoScale);
+  replaceArt(r.head, name + 'Head');
+  r.head.scale.setScalar(profile.headScale);
+  r.eyes.forEach((pivot, i) => {
+    replaceArt(pivot, name + 'Eye');
+    pivot.position.set((i ? 1 : -1) * eyes[0], eyes[1], eyes[2]);
+  });
+  r.arms.forEach((arm, i) => {
+    const side = i ? 1 : -1;
+    const [upper, lower] = armLengths;
+    arm.upperLength = upper;
+    arm.lowerLength = lower;
+    arm.upper.position.set(side * shoulders[0], shoulders[1], 0);
+    arm.lower.position.y = -upper;
+    replaceArt(arm.lower, name + 'Hand', r.stone).scale.x = side;
+    r.artSkeletons.push(attachArtCloth(arm.upper, arm.lower, name + 'ArmCloth', upper));
+  });
+  r.legs.forEach((leg, i) => {
+    const side = i ? 1 : -1;
+    const [spacing, upper, lower] = legDimensions;
+    leg.upperLength = upper;
+    leg.lowerLength = lower;
+    leg.upper.position.set(side * spacing, r.hip, 0);
+    leg.lower.position.y = -upper;
+    leg.foot.position.y = -lower;
+    for (const child of leg.lower.children) if (child.isMesh) child.visible = false;
+    const boot = replaceArt(leg.foot, name + 'Boot');
+    boot.scale.set(...profile.shoeScale);
+    if (!boot.geometry.boundingBox) boot.geometry.computeBoundingBox();
+    const { min, max } = boot.geometry.boundingBox;
+    leg.sole = { height: min.y * boot.scale.y, toe: min.z * boot.scale.z, heel: max.z * boot.scale.z };
+    r.artSkeletons.push(attachArtCloth(leg.upper, leg.lower, name + 'LegCloth', upper));
+  });
+  if (r.stone && profile.stone) r.stone.position.set(...profile.stone);
+  if (r.book && profile.book) {
+    replaceArt(r.book, name + 'Book');
+    r.book.position.z = -.085;
+  }
+  if (r.tail && profile.tail) {
+    replaceArt(r.tail, name + 'Tail');
+    r.tail.position.set(...profile.tail);
+  }
+}
+
 const BUILDERS = {
   marco(c, r) { kid(c, r, { top: 0x26489a, sleeve: 0x22418c, inner: 0x7a838c, big: true, hood: true, pants: 0x6a5a44, cargo: true, hair: 0x3d2414, brow: 0x2a1a10, style: 'messy', pack: 0x2e2620, pack2: 0x4a3a2c }); },
   sophia(c, r) { kid(c, r, { top: 0xe8e4dc, short: true, pants: 0x5a7aa6, shorts: true, hair: 0x2a1a14, style: 'tail', pack: 0x2e2a28, pack2: 0x4a4038, shoe: 0x5a4a3a }); },
   giulia(c, r) {
     kid(c, r, { top: 0xcfc8bc, pants: 0x5a7090, hair: 0x9a6a3c, brow: 0x6a4424, style: 'long', glasses: true, pack: 0x8a7a64, pack2: 0x6a5a48, iris: 0x6a4a2a });
-    const nb = new THREE.Group(); nb.position.set(0, -0.10, -0.064); r.arms[0].lower.add(nb); nb.rotation.x = -0.3;
+    const nb = new THREE.Group(); nb.position.set(0, -0.10, -0.064); r.arms[0].lower.add(nb); nb.rotation.x = -0.3; r.book = nb;
     part(box(0.15, 0.2, 0.035), std(0x6a3e20), 0, 0, 0, nb); part(G('rosa', () => new THREE.TorusGeometry(0.035, 0.005, 4, 16)), new THREE.MeshBasicMaterial({ color: 0xd8b26a }), 0, 0, -0.02, nb);
   },
   luca(c, r) { kid(c, r, { s: 0.86, top: 0x56704a, pants: 0x4a5a78, hair: 0x7a4a26, brow: 0x5a3418, style: 'curls', hood: true, strings: true, pack: 0x5a4636, pack2: 0x3e3026 }); },
   tonino(c, r) { adult(r, { cloth: 0x46586a, pants: 0x34343c, hair: 0xd8d4cc, beard: true, cap: 0x23365a }); },
-  alithea(c,r) { adult(r,{cloth:0xd9e1eb,apron:0xa6b8cf,hair:0xf0f0ee,long:true,robe:true,iris:0x6a849d}); },
-  aldor(c,r) { adult(r,{cloth:0xc2c9c4,apron:0xe8e8d9,hair:0x605a50,robe:true,iris:0x567b9c}); },
+  alithea(c,r) { adult(r,{cloth:0xd9e1eb,apron:0xa6b8cf,hair:0xf0f0ee,long:true,robe:true,faceWidth:.96,iris:0x6a849d}); },
+  aldor(c,r) { adult(r,{cloth:0xc2c9c4,apron:0xe8e8d9,hair:0x605a50,robe:true,faceWidth:1.04,iris:0x567b9c}); },
   raccoglitrice(c, r) { adult(r, { cloth: 0xece6d8, apron: 0xc8bfa8, hair: 0x6a4a30, scarf: 0x8aa6c8, robe: true, basket: true }); },
   pescatore(c, r) { adult(r, { cloth: 0xc86a3a, pants: 0x2f3e56, hair: 0x4a3222, cap: 0x2f5a7a, skin: 0xc99070 }); },
   'mamma-marco'(c, r) { adult(r, { cloth: 0x668272, apron: 0xd7bc9a, hair: 0x50362b, long: true, pants: 0x53504b }); },
   fornaia(c, r) { adult(r, { cloth: 0xf2ede2, apron: 0xe8dcc4, hair: 0x5a3a26, bun: true, pants: 0x6a4a3a }); },
-  bambina(c, r) { kid(c, r, { s: 0.82, top: 0xe87a9a, pants: 0x6a8ac8, shorts: true, short: true, hair: 0xb07a3a, brow: 0x7a4a22, style: 'tail', pack: 0xf0c050, pack2: 0xd8a830 }); r.stone.visible = false; },
-    anziana(c, r) { adult(r, { cloth: 0xe0d8c8, apron: 0xb8ad94, hair: 0xe8e4dc, long: true, bun: true, robe: true, basket: true }); },
+  bambina(c, r) { kid(c, r, { s: 0.82, top: 0xe87a9a, pants: 0x6a8ac8, shorts: true, short: true, hair: 0xb07a3a, brow: 0x7a4a22, style: 'tail', sculpted: true, pack: 0xf0c050, pack2: 0xd8a830 }); r.stone.visible = false; },
+    anziana(c, r) { adult(r, { cloth: 0xe0d8c8, apron: 0xb8ad94, hair: 0xe8e4dc, long: true, bun: true, robe: true, basket: true, faceWidth: .97 }); },
 };
 
 function makeSprite(canvas, h) {
@@ -303,6 +451,27 @@ const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: tr
 
 const ANIMS = { wave: 2.0, laugh: 1.8, party: 2.6, hop: 0.6, meet: 1.3 };
 
+function walkingFoot(phase, gait, run, stride, sole) {
+  const stance = 0.62 - run * 0.13;
+  const step = stride * stance * 0.5 * gait;
+  const swing = THREE.MathUtils.smoothstep(phase, stance, 1);
+  let forward = phase < stance ? step * (1 - 2 * phase / stance) : step * (2 * swing - 1);
+  let lift = Math.sin(swing * Math.PI) * gait * (0.084 + 0.082 * run);
+  if (!sole) return { forward, lift: lift + 0.061, pitch: Math.sin(swing * 2 * Math.PI) * gait * (0.13 + run * 0.17) };
+
+  const contact = phase / stance;
+  const heel = (0.17 + run * 0.05) * gait;
+  const toe = (0.25 + run * 0.12) * gait;
+  const pitch = phase < stance
+    ? heel * (1 - THREE.MathUtils.smoothstep(contact, 0, 0.23)) - toe * THREE.MathUtils.smoothstep(contact, 0.73, 1)
+    : THREE.MathUtils.lerp(-toe, heel, swing);
+  const pivot = pitch >= 0 ? sole.heel : sole.toe;
+  const sin = Math.sin(pitch), cos = Math.cos(pitch);
+  lift += pivot * sin - sole.height * cos;
+  forward += sole.height * sin + pivot * (cos - 1);
+  return { forward, lift, pitch };
+}
+
 export class Avatar {
   constructor(kind, color, nick, opts = {}) {
     this.kind = BUILDERS[kind] ? kind : 'marco'; this.color = color;
@@ -311,8 +480,11 @@ export class Avatar {
     this.g.add(this.body); this.body.add(this.head);
     const r = { g: this.g, body: this.body, head: this.head, arms: [], legs: [], eyes: [] };
     BUILDERS[this.kind](new THREE.Color(color).getHex(), r);
+    const art = MARECHIARO_ART[this.kind];
+    if (art) finishMarechiaroAvatar(r, art);
     Object.assign(this, { arms: r.arms, legs: r.legs, eyes: r.eyes, tail: r.tail, floats: !!r.floats, hip: r.hip, stone: r.stone });
     this.body.position.y = r.hip; this.head.position.y = r.headY;
+    this.artSkeletons = r.artSkeletons;
     this.topY = r.hip + r.headY + 0.45;
     if (!opts.noShadow) { const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.006; this.g.add(sh); this.shadow = sh; }
     if (nick != null) { this.label = makeLabel(nick, color); this.label.position.y = this.topY; this.g.add(this.label); }
@@ -350,7 +522,9 @@ export class Avatar {
     const seated = !!this.seated;
     const moving = !seated && !airborne && speed > 0.10;
     const run = THREE.MathUtils.smoothstep(speed, 2.2, 3.8);
-    const stride = 0.85 + run * 0.45;
+    const reference = this.legs[0];
+    const strideScale = reference?.sole ? Math.min(1.05, (reference.upperLength + reference.lowerLength) / 0.58) : 1;
+    const stride = (0.85 + run * 0.45) * strideScale;
     const k = 1 - Math.exp(-dt * 13);
     this.gait += ((moving ? 1 : 0) - this.gait) * k;
     if (moving) this.walk = (this.walk + dt * speed / stride * Math.PI * 2) % (Math.PI * 2);
@@ -370,13 +544,24 @@ export class Avatar {
       hipOffset = -0.065; arms[0] = 0.42; arms[1] = -0.08; lean = 0.12; headPitch = -0.05;
     }
     if (seated) {
-      lean = this.seated === 'repair' ? 0.22 : 0.055;
-      headPitch = this.seated === 'repair' ? 0.20 : 0;
-      const hand = Math.sin(time * 4.1 + this.seed);
-      arms[0] = this.seated === 'repair' ? 0.35 + hand * 0.08 : 0.35;
-      arms[1] = this.seated === 'repair' ? 0.42 + hand * 0.16 : 0.35;
-      elbows[0] = this.seated === 'repair' ? 0.82 : 0.45;
-      elbows[1] = this.seated === 'repair' ? 0.9 - hand * 0.16 : 0.45;
+      lean = 0.055;
+      arms.fill(0.35);
+      elbows.fill(0.45);
+      if (this.seated === 'repair') {
+        const phase = time * 2.45 + this.seed;
+        const pull = THREE.MathUtils.smoothstep(Math.sin(phase), -0.43, 0.87);
+        const ease = 1 - pull;
+        lean = 0.24 - pull * 0.052 + breath * 0.009;
+        headPitch = 0.22 + ease * 0.085;
+        headTilt = -0.032 + pull * 0.058;
+        twist = -0.032 * pull;
+        arms[0] = 0.39 + 0.036 * Math.cos(phase);
+        arms[1] = 0.33 + pull * 0.20;
+        elbows[0] = 0.85 + pull * 0.08;
+        elbows[1] = 0.73 + pull * 0.20;
+        spread[0] = -0.095 - pull * 0.035;
+        spread[1] = 0.045 + pull * 0.17;
+      }
     }
     const a = this.anim;
     if (a) {
@@ -396,18 +581,25 @@ export class Avatar {
       if (p >= 1) this.anim = null;
     }
 
-    this.body.position.y += (this.hip + hipOffset - this.body.position.y) * k;
+    const footTargets = this.legs.map(({ sole }, i) => {
+      const cycle = (this.walk / (2 * Math.PI) + i * 0.5) % 1;
+      return walkingFoot(cycle, this.gait, run, stride, sole);
+    });
+    let bodyHeight = this.hip + hipOffset;
+    if (!seated && !airborne) {
+      this.legs.forEach(({ upperLength, lowerLength, sole }, i) => {
+        if (!sole) return;
+        const { forward, lift } = footTargets[i];
+        const reach = upperLength + lowerLength - 0.005;
+        bodyHeight = Math.min(bodyHeight, lift + Math.sqrt(Math.max(0, reach * reach - forward * forward)));
+      });
+    }
+    this.body.position.y += (bodyHeight - this.body.position.y) * k;
     this.body.rotation.set(lean, twist, tilt);
-    this.legs.forEach(({ upper, lower, foot, upperLength, lowerLength }, i) => {
+    this.legs.forEach(({ upper, lower, foot, upperLength, lowerLength, sole }, i) => {
       upper.position.y = this.body.position.y;
-      const phase = this.walk / (2 * Math.PI) + i * 0.5;
-      const cycle = phase % 1;
-      const stance = 0.62 - run * 0.13;
-      const step = stride * stance * 0.5 * this.gait;
-      const swing = THREE.MathUtils.smoothstep(cycle, stance, 1);
-      const forward = cycle < stance ? step * (1 - 2 * cycle / stance) : step * (2 * swing - 1);
-      const lift = cycle < stance ? 0 : Math.sin(swing * Math.PI) * this.gait * (0.09 + 0.09 * run);
-      const down = Math.max(0.08, upper.position.y - 0.061 - lift);
+      const { forward, lift, pitch } = footTargets[i];
+      const down = Math.max(0.08, upper.position.y - lift);
       const d = Math.min(Math.hypot(down, forward), upperLength + lowerLength - 0.0001);
       const cosKnee = (d * d - upperLength * upperLength - lowerLength * lowerLength) / (2 * upperLength * lowerLength);
       const cosHip = (upperLength * upperLength + d * d - lowerLength * lowerLength) / (2 * upperLength * d);
@@ -415,10 +607,11 @@ export class Avatar {
       let hip = Math.atan2(forward, down) + Math.acos(THREE.MathUtils.clamp(cosHip, -1, 1));
       if (seated) { hip = 1.43; knee = -1.52; }
       else if (airborne) { hip = i ? 0.38 : 0.68; knee = i ? -0.71 : -0.93; }
-      upper.rotation.x += (hip - upper.rotation.x) * k;
-      lower.rotation.x += (knee - lower.rotation.x) * k;
-      const toe = seated ? 0 : airborne ? -0.19 : Math.sin(swing * 2 * Math.PI) * this.gait * (0.13 + run * 0.17);
-      foot.rotation.x = -upper.rotation.x - lower.rotation.x + toe;
+      const footBlend = sole && moving ? 1 : k;
+      upper.rotation.x += (hip - upper.rotation.x) * footBlend;
+      lower.rotation.x += (knee - lower.rotation.x) * footBlend;
+      const roll = seated ? 0 : airborne ? -0.19 : pitch;
+      foot.rotation.x = -upper.rotation.x - lower.rotation.x + roll;
     });
     this.arms.forEach(({ upper, lower }, i) => {
       upper.rotation.x += (arms[i] - upper.rotation.x) * k;
@@ -451,6 +644,7 @@ export class Avatar {
     }
   }
   dispose() {
+    for (const skeleton of this.artSkeletons ?? []) skeleton.dispose();
     this.clearBubble();
     if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }
     if (this.emote) this.emote.s.material.dispose();

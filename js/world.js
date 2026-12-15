@@ -7,10 +7,11 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import { AVATARS } from './config.js?v=202612111552';
-import { h, wrapText } from './util.js?v=202612111552';
-import { Avatar } from './avatars.js?v=202612111552';
-import { drawRune } from './secrets.js?v=202612111552';
+import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612151133';
+import { AVATARS } from './config.js?v=202612151133';
+import { h, wrapText } from './util.js?v=202612151133';
+import { Avatar } from './avatars.js?v=202612151133';
+import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
 let seed = 11;
@@ -133,8 +134,10 @@ export function buildWorld(scene, data, hooks) {
   // =====================================================================
   // M · MARECHIARO, ad agosto
   // =====================================================================
-  gM.add(new THREE.HemisphereLight(0xd0e7f2, 0xb6a28d, 1.2));
-  const sun = new THREE.DirectionalLight(0xffe6c6, 2.35); sun.position.set(-30, 34, -44); gM.add(sun);
+  gM.add(new THREE.HemisphereLight(0xbcd9f3, 0xaa9b8a, 0.97));
+  const sun = new THREE.DirectionalLight(0xffe0b5, 2.57);
+  sun.position.set(-38, 32, -34);
+  gM.add(sun);
   const cloudMaps = Array.from({length:3},(_,variant)=>canvasTex(512,256,(g,w,h)=>{
     for(let j=0;j<26;j++){
       const x=73+j*14, arch=Math.sin(j/25*Math.PI);
@@ -147,20 +150,54 @@ export function buildWorld(scene, data, hooks) {
       g.fillStyle=puff; g.fillRect(x-radius,y-radius,radius*2,radius*2);
     }
   }));
-  // cielo d'estate
+  // Cielo d'estate: la direzione del disco coincide con quella della luce.
   {
-    const geo = new THREE.SphereGeometry(300, 24, 12), col = new Float32Array(geo.attributes.position.count * 3), top = new THREE.Color(0x367dbd), hor = new THREE.Color(0xd4e9ec), c = new THREE.Color();
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const y = Math.max(0, p.getY(i) / 300); c.copy(hor).lerp(top, THREE.MathUtils.smoothstep(y, 0, 0.62)); c.toArray(col, i * 3); }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const sky = mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }), 100, 0, 0, gM); sky.renderOrder = -1;
-    mesh(new THREE.CircleGeometry(9, 20), glow(0xfff8e0, { fog: false }), 120, 110, -230, gM).lookAt(100, 0, 0);
+    const geo = new THREE.SphereGeometry(300, 24, 12);
+    const skyMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        seaHaze: { value: new THREE.Color(0xd6e8eb) },
+        lowBlue: { value: new THREE.Color(0x84b7d4) },
+        highBlue: { value: new THREE.Color(0x2d76b0) },
+        sunTint: { value: new THREE.Color(0xffe6be) },
+        sunAxis: { value: sun.position.clone().normalize() }
+      },
+      vertexShader: `
+        varying vec3 skyWorldPosition;
+        void main() {
+          skyWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec3 skyWorldPosition;
+        uniform vec3 seaHaze, lowBlue, highBlue, sunTint, sunAxis;
+        void main() {
+          vec3 ray = normalize(skyWorldPosition - cameraPosition);
+          float height = max(0.0, ray.y);
+          vec3 color = mix(seaHaze, lowBlue, smoothstep(0.0, 0.26, height));
+          color = mix(color, highBlue, smoothstep(0.15, 0.91, height));
+          float facing = dot(ray, sunAxis);
+          float haze = smoothstep(0.69, 0.99, facing) * 0.23;
+          color = mix(color, sunTint, haze);
+          float halo = smoothstep(0.974, 0.9996, facing);
+          float disk = smoothstep(0.99957, 0.99972, facing);
+          color += sunTint * (halo * 0.52 + disk * 1.9);
+          gl_FragColor = vec4(color, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      side: THREE.BackSide,
+      depthWrite: false
+    });
+    const sky = mesh(geo, skyMaterial, 100, 0, 0, gM);
+    sky.renderOrder = -1;
+    const sunDisk = mesh(new THREE.CircleGeometry(9, 20), glow(0xfff8e0, { fog: false }), 120, 110, -230, gM);
+    sunDisk.visible = false;
     const banks = [];
     for (let i=0;i<14;i++){
-      const mat = new THREE.SpriteMaterial({map:cloudMaps[i%3],opacity:0.72+i%4*0.055,transparent:true,depthWrite:false,fog:false});
+      const mat = new THREE.SpriteMaterial({map:cloudMaps[i%3],opacity:0.46+i%4*0.077,transparent:true,depthWrite:false,fog:false});
       const cloud = new THREE.Sprite(mat);
-      const x=-171+(i*61)%438, y=29+(i*23)%74, z=-121-(i*41)%126;
-      cloud.scale.set(65+i%5*11,26+i%4*5,1);
+      const x=-242+(i*71)%473, y=25+(i*19)%72, z=-122-(i*41)%126;
+      cloud.scale.set(76+i%5*12,22+i%4*5,1);
       cloud.position.set(x,y,z); gM.add(cloud);
       banks.push({cloud,x});
     }
@@ -192,6 +229,8 @@ export function buildWorld(scene, data, hooks) {
   const sea = mesh(seaGeo,new THREE.MeshPhongMaterial({vertexColors:true,normalMap:seaRipples,shininess:44,
     specular:0x7d9fa8,emissive:0x081d2b}),100,-0.45,-60,gM);
   sea.userData.noShadow=true;
+  sea.userData.sunDirection = sun.position.toArray();
+  sea.userData.sunColor = sun.color.getHex();
   animated.push(t=>{if((gM.visible && sea.visible) || (gG.visible && caveExteriorSea?.parent.visible && caveExteriorSea.visible)) seaRipples.offset.set((t*.025)%1,-(t*.034)%1);});
   // banchina di pietra, il sentiero che sale e la collina con le case bianche a gradini
   const quayTex = canvasTex(256, 256, (g, w, h) => {
@@ -269,6 +308,7 @@ export function buildWorld(scene, data, hooks) {
     road.name = name;
     road.userData.ground = true;
     villageStreets.push(road);
+    return road;
   }
   // Sezione chiusa: le facce laterali hanno UV indipendenti e pietra su tutti i lati.
   function stoneSection(name, front, back, material) {
@@ -309,7 +349,8 @@ export function buildWorld(scene, data, hooks) {
   streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping;
   streetTex.anisotropy = 4;
   const streetMaterial = new THREE.MeshStandardMaterial({ map: streetTex, bumpMap: streetTex, bumpScale: 0.051, roughness: 0.89 });
-  streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
+  const bakeryLane = streetSlab('Via del Forno', -11.9, 1.78, 16.35, 19.52, 0.014, 0.014);
+  assignArt(bakeryLane, 'ViaForno');
   const dryStoneTex = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#514b42'; g.fillRect(0,0,w,h);
     const minerals = ['#9b8c76','#c0b49e','#a49a87','#807763','#b1a593','#948977'];
@@ -355,6 +396,11 @@ export function buildWorld(scene, data, hooks) {
           THREE.MathUtils.lerp(z0,z1,t), Math.atan2(x1-x0,z1-z0)]);
       }
     }
+  }
+  if (artGeometry('MurettiForno')) {
+    const facing = mesh(artGeometry('MurettiForno'), null, 0, 0, 0, gM);
+    assignArt(facing, 'MurettiForno');
+    facing.name = 'Pietre in rilievo dei muretti del forno';
   }
   const capGeo = new THREE.IcosahedronGeometry(1,1);
   const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }),coping.length);
@@ -463,6 +509,7 @@ export function buildWorld(scene, data, hooks) {
     return geo;
   }
   const villageTerrain = [];
+  const shorelineRocks = [];
   for (const side of [-1, 1]) {
     const positions = [], colors = [], indices = [];
     const grit = new THREE.Color(0xa08d74), shrub = new THREE.Color(0x697b52);
@@ -504,6 +551,7 @@ export function buildWorld(scene, data, hooks) {
       outcrop.scale.set(3.0 + Math.cos(i * 1.68) * 0.59, 1.28 + exposed * 1.83 + Math.sin(i * 2.7) * 0.28,
         2.92 + Math.sin(i * 2.33) * 0.63);
       outcrop.rotation.set(Math.sin(i) * 0.11, i * 0.79, Math.cos(i * 0.7) * 0.12);
+      shorelineRocks.push(outcrop);
     }
   }
   // case bianche con le persiane verdi
@@ -545,6 +593,28 @@ export function buildWorld(scene, data, hooks) {
     }
   }
   const sill = lam(0xc9bb9e);
+  const facadeDetails = [];
+  function useFacadeModel(parts, key, x, y, z) {
+    const primary = parts[0];
+    if (!assignArt(primary, key)) return;
+    primary.position.set(x, y, z);
+    for (const piece of parts.slice(1)) piece.visible = false;
+    const distant = artGeometry(key + 'Distanza');
+    if (distant) {
+      facadeDetails.push({ mesh: primary, close: primary.geometry, distant });
+      primary.geometry = distant;
+    }
+  }
+  animated.push((t, dt, context) => {
+    const player = context?.me;
+    if (!gM.visible || !player) return;
+    for (const { mesh: part, close, distant } of facadeDetails) {
+      const dx = player.x - part.position.x;
+      const dz = player.z - part.position.z;
+      const limit = part.geometry === close ? 13 : 11;
+      part.geometry = dx * dx + dz * dz < limit * limit ? close : distant;
+    }
+  });
   function trimmedWindow(x,y,z,width,height,innerGlass,parent = gM) {
     const slat = lam(0x634936);
     const pane = box(width,height,0.025,innerGlass,x,y,z,parent);
@@ -556,6 +626,12 @@ export function buildWorld(scene, data, hooks) {
     box(0.033,height,0.057,slat,x,y,z,parent);
     box(width+0.17,0.083,0.23,sill,x,y-height/2-0.045,z-0.038,parent);
     return pane;
+  }
+  function roofPanel(width, thickness, depth, x, y, z, parent = gM) {
+    const panel = box(width, thickness, depth, roof, x, y, z, parent);
+    useFacadeModel([panel], 'CoppiBorgo', x, y, z);
+    if (panel.material !== roof) panel.scale.set(width, thickness / 0.115, depth);
+    return panel;
   }
   for (let i = 0; i < 8; i++) {
     const rowZ = 22 + i * 4, span = 47 - i * 2.95;
@@ -579,7 +655,7 @@ export function buildWorld(scene, data, hooks) {
         const rise = 0.69, half = d * 0.5 + 0.13;
         const span = Math.hypot(half, rise);
         for (const side of [-1, 1]) {
-          box(w + 0.35, 0.115, span, roof, x, yy + hh + rise / 2, zz + side * half / 2, gM)
+          roofPanel(w + 0.35, 0.115, span, x, yy + hh + rise / 2, zz + side * half / 2)
             .rotation.x = side * Math.atan2(rise, half);
         }
         const gable = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
@@ -589,16 +665,21 @@ export function buildWorld(scene, data, hooks) {
         const masonry = lam(0xe4ddcd, { side: THREE.DoubleSide });
         for (const side of [-1, 1]) mesh(gable, masonry, x + side * w / 2, yy + hh, zz, gM);
       } else {
-        box(w + 0.2, 0.18, d + 0.2, roof, x, yy + hh + 0.09, zz, gM);
+        roofPanel(w + 0.2, 0.18, d + 0.2, x, yy + hh + 0.09, zz);
       }
       const faceZ = zz - d/2;
-      box(0.96,2.1,0.11,lam(0xc5b394),x,yy+1.05,faceZ-0.051,gM);
-      box(0.81,1.98,0.12,shutterOpen,x,yy+0.99,faceZ-0.095,gM);
-      box(0.99,0.085,0.29,sill,x,yy+0.04,faceZ-0.19,gM);
+      const doorParts = [
+        box(0.96,2.1,0.11,lam(0xc5b394),x,yy+1.05,faceZ-0.051,gM),
+        box(0.81,1.98,0.12,shutterOpen,x,yy+0.99,faceZ-0.095,gM),
+        box(0.99,0.085,0.29,sill,x,yy+0.04,faceZ-0.19,gM)
+      ];
+      useFacadeModel(doorParts, 'PortaBorgo', x, yy+1.05, faceZ);
       for (let fx = x - w/2 + 0.83; fx < x + w/2 - 0.64; fx += 1.5) {
         const fy = yy + hh * 0.72;
+        const firstWindowPart = gM.children.length;
         trimmedWindow(fx,fy,faceZ-0.045,0.57,0.81,win);
         for (const side of [-1,1]) box(0.23,0.81,0.06,side<0 ? shutter : shutterOpen,fx+side*0.44,fy,faceZ-0.062,gM);
+        useFacadeModel(gM.children.slice(firstWindowPart), 'FinestraBorgo', fx, fy, faceZ);
         if ((i + Math.round(fx)) % 3 !== 0) flowerBox(fx,fy-0.45,faceZ-0.19);
       }
     }
@@ -715,6 +796,7 @@ export function buildWorld(scene, data, hooks) {
       trimmedWindow(wx,y+1.51,front-0.04,half*2,1.19,pane,cottage);
       for (const side of [-1,1]) {
         const shutter = box(0.30,1.11,0.058,frame,wx+side*0.68,y+1.51,front-0.16,cottage);
+        useFacadeModel([shutter], 'PersianaCasa', wx+side*0.68, y+1.51, front-0.16);
         shutter.rotation.y = side*0.29;
       }
       flowerBox(wx,y+0.84,front-0.23,0.94);
@@ -728,7 +810,7 @@ export function buildWorld(scene, data, hooks) {
     }
     const ridge = 0.66, halfRoof = 1.88;
     for (const side of [-1,1]) {
-      box(5.62,0.16,Math.hypot(halfRoof,ridge),roof,x,y+wallHeight+ridge/2,(front+back)/2+side*halfRoof/2,cottage)
+      roofPanel(5.62,0.16,Math.hypot(halfRoof,ridge),x,y+wallHeight+ridge/2,(front+back)/2+side*halfRoof/2,cottage)
         .rotation.x = side*Math.atan2(ridge,halfRoof);
       const gable = new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,-1.72,0,ridge,0,0,0,1.72],3));
       gable.computeVertexNormals();
@@ -741,8 +823,9 @@ export function buildWorld(scene, data, hooks) {
     const door = new THREE.Group(); cottage.add(door);
     door.position.set(x-doorHalf+0.035,y,front-0.045);
     door.rotation.y = -1.65;
-    box(1.48,2.14,0.075,frame,0.74,1.07,0,door);
-    for (let i=0;i<4;i++) box(0.022,1.93,0.012,lam(0x2d4633),0.28+i*0.30,1.07,-0.041,door);
+    const doorLeaf = [box(1.48,2.14,0.075,frame,0.74,1.07,0,door)];
+    for (let i=0;i<4;i++) doorLeaf.push(box(0.022,1.93,0.012,lam(0x2d4633),0.28+i*0.30,1.07,-0.041,door));
+    useFacadeModel(doorLeaf, 'AntaCasa', 0.74, 1.07, 0);
     mesh(new THREE.SphereGeometry(0.045,9,7),lam(0xc89b54),1.34,1.03,-0.058,door);
     solid(x-doorHalf+0.08,front+0.68,0.12,1.42);
 
@@ -871,7 +954,7 @@ export function buildWorld(scene, data, hooks) {
   const eyeGeo = new THREE.SphereGeometry(0.018, 10, 8);
   function dolphin(parent) {
     const d = new THREE.Group(); parent.add(d);
-    mesh(dolphinBody, dolphinSkin, 0, 0, 0, d);
+    const body = mesh(dolphinBody, dolphinSkin, 0, 0, 0, d);
     mesh(dorsal, finSkin, 0, 0.15, 0, d).rotation.y = -Math.PI / 2;
     const tail = mesh(fluke, finSkin, 0, 0.03, 0.77, d);
     tail.rotation.x = Math.PI / 2;
@@ -880,6 +963,15 @@ export function buildWorld(scene, data, hooks) {
       const fin = mesh(flipper, finSkin, side * 0.14, -0.10, -0.31, d);
       fin.rotation.set(Math.PI / 2, 0, side > 0 ? -0.38 : Math.PI + 0.38);
       mesh(eyeGeo, lam(0x1b2428), side * 0.146, 0.042, -0.65, d);
+    }
+    if (assignArt(body, 'Tursiope')) {
+      body.material = dolphinSkin;
+      for (const piece of d.children) if (piece !== body && piece !== tail) piece.visible = false;
+    }
+    if (assignArt(tail, 'CodaTursiope')) {
+      tail.material = dolphinSkin;
+      tail.position.set(0, 0.03, 0.77);
+      tail.rotation.x = Math.PI / 2;
     }
     d.visible = false;
     return d;
@@ -901,20 +993,76 @@ export function buildWorld(scene, data, hooks) {
       for (let k = 0; k < 4; k++) ball(k ? ger[(Math.abs(x * 3) + k) % 3 | 0] : leafD, x + srnd(-0.12, 0.12), 0.48 + srnd(0, 0.12), z + srnd(-0.12, 0.12), k ? 0.09 : 0.2);
       if (Math.abs(z - 12.4) < 0.1) solidR(x, z, 0.3);
     }
-    // pini marittimi sui fianchi della collina
-    const pine = (x, y, z, s) => { const t = mesh(new THREE.CylinderGeometry(0.16 * s, 0.24 * s, 5 * s, 6), bark, x, y + 2.5 * s, z, gM); t.rotation.z = srnd(-0.2, 0.2);
-      const top = y + 5 * s; for (let k = 0; k < 4; k++) { const c = ball(k % 2 ? pineCrown : pineCrown2, x + srnd(-1.3, 1.3) * s + Math.sin(t.rotation.z) * -2.5 * s, top + srnd(-0.2, 0.5) * s, z + srnd(-1, 1) * s, 1.5 * s); c.scale.y = 0.55 * s; } };
+    // I pini condividono la stessa mesh e passano al modello leggero oltre il versante vicino.
+    const detailedPines = [];
+    const pine = (x, y, z, s) => {
+      const t = mesh(new THREE.CylinderGeometry(0.16 * s, 0.24 * s, 5 * s, 6), bark, x, y + 2.5 * s, z, gM);
+      const lean = srnd(-0.2, 0.2);
+      t.rotation.z = lean;
+      const top = y + 5 * s, crowns = [];
+      for (let k = 0; k < 4; k++) {
+        const c = ball(k % 2 ? pineCrown : pineCrown2, x + srnd(-1.3, 1.3) * s + Math.sin(lean) * -2.5 * s,
+          top + srnd(-0.2, 0.5) * s, z + srnd(-1, 1) * s, 1.5 * s);
+        c.scale.y = 0.55 * s;
+        crowns.push(c);
+      }
+      if (!assignArt(t, 'PinoDistanza')) return;
+      for (const crown of crowns) crown.visible = false;
+      t.position.set(x, y, z);
+      t.rotation.y = Math.sin(x * 1.31 + z) * 1.9;
+      t.scale.setScalar(s);
+      detailedPines.push(t);
+    };
+    animated.push((t, dt, ctx) => {
+      if (!gM.visible || !ctx?.me) return;
+      const p = ctx.me;
+      for (const pine of detailedPines) {
+        const near = Math.hypot(p.x - pine.position.x, p.z - pine.position.z) < 33;
+        pine.geometry = artGeometry(near ? 'Pino' : 'PinoDistanza');
+      }
+    });
     for (let i = 0; i < 9; i++) { const zz = 21 + i * 4, yy = i * 2.2 + 1.1; for (const side of [-1, 1]) if (srnd(0, 1) < 0.75) { const px = side * srnd(42 - i * 2.1, 50 - i * 2.1), pz = zz + srnd(-1, 1); pine(px, coastHeight(px, pz) - 0.15, pz, srnd(0.8, 1.2)); } }
     pine(-24, 0, 26.5, 1.1); pine(30, 2.2, 25, 0.9);
     // il campanile della chiesa, a metà collina
     { const cx = -17, cz = 46.5, cy = coastHeight(cx, cz) - 0.35, ochre = lam(0xe8d2a4);
       box(7, 6, 5, white, cx + 4.5, cy + 3, cz + 0.5, gM); box(7.4, 0.4, 5.4, roof, cx + 4.5, cy + 6.1, cz + 0.5, gM);
-      mesh(new THREE.ConeGeometry(4.6, 2, 4).rotateY(Math.PI / 4), roof, cx + 4.5, cy + 7.3, cz + 0.5, gM).scale.set(1.08, 1, 0.78);
-      mesh(new THREE.CircleGeometry(0.8, 16), lam(0x3a4658), cx + 4.5, cy + 4.3, cz - 2.02, gM).rotation.y = Math.PI;
+      const naveRoof = mesh(new THREE.ConeGeometry(4.6, 2, 4).rotateY(Math.PI / 4),
+        roof, cx + 4.5, cy + 7.3, cz + 0.5, gM);
+      if (assignArt(naveRoof, 'TettoChiesa')) {
+        naveRoof.position.set(cx + 4.5, cy + 6.3, cz + 0.5);
+        naveRoof.scale.set(7.43, 2, 5.43);
+      } else {
+        naveRoof.scale.set(1.08, 1, 0.78);
+      }
+      const rose = mesh(new THREE.CircleGeometry(0.8, 16), lam(0x3a4658), cx + 4.5, cy + 4.3, cz - 2.02, gM);
+      if (assignArt(rose, 'RosoneChiesa')) rose.position.set(cx + 4.5, cy + 4.3, cz - 2.02);
+      else rose.rotation.y = Math.PI;
+      if (artGeometry('PortoneChiesa')) {
+        for (const [px, py, pz, yaw, scale] of [
+          [cx + 4.5, cy + 1.37, cz - 2.01, 0, 1],
+          [cx + 8.01, cy + 1.05, cz + 0.9, -Math.PI / 2, 0.76]
+        ]) {
+          const portal = mesh(artGeometry('PortoneChiesa'), null, 0, 0, 0, gM);
+          assignArt(portal, 'PortoneChiesa');
+          portal.name = 'Portone della chiesa';
+          portal.position.set(px, py, pz);
+          portal.rotation.y = yaw;
+          portal.scale.setScalar(scale);
+        }
+      }
       box(2.6, 12, 2.6, ochre, cx, cy + 6, cz, gM);
-      for (const [dx, dz, ry] of [[0, -1.32, 0], [1.32, 0, Math.PI / 2], [-1.32, 0, Math.PI / 2], [0, 1.32, 0]]) { const o = box(0.9, 1.5, 0.06, lam(0x2a2620), cx + dx, cy + 10.4, cz + dz, gM); o.rotation.y = ry; }
+      for (const [dx, dz, yaw] of [[0, -1.32, 0], [1.32, 0, -Math.PI / 2], [-1.32, 0, Math.PI / 2], [0, 1.32, Math.PI]]) {
+        const window = box(0.9, 1.5, 0.06, lam(0x2a2620), cx + dx, cy + 10.4, cz + dz, gM);
+        if (assignArt(window, 'FinestraCampanile')) window.position.set(cx + dx, cy + 10.4, cz + dz);
+        window.rotation.y = yaw;
+      }
       mesh(new THREE.ConeGeometry(0.4, 0.55, 10), lam(0x9a7a3a), cx, cy + 10.25, cz, gM);
-      box(3, 0.3, 3, ochre, cx, cy + 12.1, cz, gM); mesh(new THREE.ConeGeometry(1.9, 2.6, 4).rotateY(Math.PI / 4), roof, cx, cy + 13.5, cz, gM);
+      box(3, 0.3, 3, ochre, cx, cy + 12.1, cz, gM);
+      const towerRoof = mesh(new THREE.ConeGeometry(1.9, 2.6, 4).rotateY(Math.PI / 4), roof, cx, cy + 13.5, cz, gM);
+      if (assignArt(towerRoof, 'TettoCampanile')) {
+        towerRoof.position.set(cx, cy + 12.2, cz);
+        towerRoof.scale.set(3.06, 2.6, 3.06);
+      }
       mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 4), lam(0x3a3a3a), cx, cy + 15.3, cz, gM);
       const clock = canvasTex(64, 64, g => { g.fillStyle = '#fbf6ea'; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill(); g.strokeStyle = '#3a3026'; g.lineWidth = 3; g.stroke(); g.beginPath(); g.moveTo(32, 32); g.lineTo(32, 12); g.moveTo(32, 32); g.lineTo(46, 36); g.stroke(); });
       sign(1.1, 1.1, clock, cx, cy + 8.3, cz - 1.32, Math.PI, gM).rotation.y = 0; }
@@ -924,6 +1072,11 @@ export function buildWorld(scene, data, hooks) {
       const g = new THREE.Group(); g.position.set(x, -1, z); gM.add(g);
       for (let k = 0; k < 4; k++) { const m = mesh(new THREE.DodecahedronGeometry(r * (1 - k * 0.18), 0), k % 2 ? rockD : rockM, srnd(-0.6, 0.6), hgt * (0.15 + k * 0.24), srnd(-0.6, 0.6), g); m.scale.y = 1.4; }
       ball(leafD, 0, hgt * 0.95 + r * 0.5, 0, r * 0.45, g).scale.y = r * 0.18;
+      const offshoreRock = replaceArt(g, 'FaraglioneDistanza');
+      if (offshoreRock) {
+        offshoreRock.scale.set(r, hgt, r * .93);
+        offshoreRock.rotation.y = x * .143;
+      }
     }
     // lampioni sulla banchina
     for (const x of [-10.8, 10.8]) { mesh(new THREE.CylinderGeometry(0.06, 0.09, 3.2, 6), lam(0x2a2e34), x, 1.6, 12.6, gM); box(0.36, 0.42, 0.36, lam(0x2a2e34), x, 3.35, 12.6, gM); box(0.28, 0.3, 0.28, glow(0xfff0c0, { k: 1.4 }), x, 3.33, 12.6, gM); solidR(x, 12.6, 0.2); }
@@ -953,6 +1106,18 @@ export function buildWorld(scene, data, hooks) {
     }
     // gatti del porto che dormono al sole
     const cats = [];
+    function catCoat(geometry, col) {
+      if (col === 0xd8893a) return geometry;
+      const coat = geometry.clone(), colors = coat.getAttribute('color');
+      const base = new THREE.Color(col);
+      for (let i = 0; i < colors.count; i++) {
+        const r = colors.getX(i), g = colors.getY(i), b = colors.getZ(i);
+        if (r > g * 1.65 && g < b * 1.38) continue;
+        const shade = Math.min(1.13, 0.39 + 0.95 * (r * .30 + g * .58 + b * .12));
+        colors.setXYZ(i, base.r * shade, base.g * shade, base.b * shade);
+      }
+      return coat;
+    }
     const cat = (x, y, z, ry, col, col2, parent = gM) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g); const m = lam(col), m2 = lam(col2);
       const fur = new THREE.SphereGeometry(1, 16, 10);
       const b = mesh(fur, m, -0.035, 0.137, 0, g);
@@ -971,10 +1136,17 @@ export function buildWorld(scene, data, hooks) {
         new THREE.Vector3(-0.34,0.048,0.24), new THREE.Vector3(-0.25,0.067,0.31)
       ]);
       mesh(new THREE.TubeGeometry(tailLine, 13, 0.028, 6, false), m2, 0, 0, 0, g);
-      cats.push({ b, s: srnd(0, 6) }); return g; };
+      const modeled = assignArt(b, 'GattoPorto');
+      if (modeled) {
+        b.geometry = catCoat(b.geometry, col);
+        for (const piece of g.children) if (piece !== b) piece.visible = false;
+      }
+      cats.push({ b, restY: modeled ? 1 : 0.13, s: srnd(0, 6) });
+      return g;
+    };
     cat(-4.1, 0, 13.15, 0.4, 0xd8893a, 0xb86a2a); cat(10.27,0.008,17.22,2.2,0x35353a,0x212125).name = 'Gatto nero sulla banchina'; cat(-9.25,0.008,13.50,-1,0xeeeae2,0x9a9590).name = 'Gatto bianco sulla banchina';
     solidR(-4.1, 13.15, 0.3); solidR(-9.25,13.50,0.26); solidR(10.27,17.22,0.25);
-    animated.push(t => { if (!gM.visible) return; for (const c of cats) c.b.scale.y = 0.13 + Math.sin(t * 1.4 + c.s) * 0.008; });
+    animated.push(t => { if (!gM.visible) return; for (const c of cats) c.b.scale.y = c.restY * (1 + Math.sin(t * 1.4 + c.s) * 0.036); });
     // vele al largo
     const sails = [];
     for (let i = 0; i < 3; i++) { const g = new THREE.Group(); gM.add(g); box(1.2, 0.5, 4, 0xf4f0e6, 0, 0, 0, g);
@@ -996,6 +1168,7 @@ export function buildWorld(scene, data, hooks) {
   for (const [i,[x,y,z,sx,sy,sz]] of [[0,5,0,12,8.2,11],[7,2.3,8,12,6,9],[1,1.9,-7,11,5.1,7],[-7,3,1,7.8,7.9,8],[6,4.7,1,8,7.9,7],[0,9.3,2,6,4.1,6],[-1,11,1,3.8,2.45,3.9],[-6,0.2,-7,5.5,3.6,4.9],[8,1,13,9,4.6,6]].entries()){
     const outcrop=mesh(cliffRock,rockMats[i%3],x,y,z,lighthouse);
     outcrop.scale.set(sx,sy,sz); outcrop.rotation.set(Math.sin(i)*.19,i*.7,Math.cos(i)*.18);
+    shorelineRocks.push(outcrop);
   }
   const crest=13.12;
   mesh(new THREE.CylinderGeometry(2.05,2.35,.49,20),lam(0x9d8b73),0,crest-.17,1,lighthouse);
@@ -1023,7 +1196,7 @@ export function buildWorld(scene, data, hooks) {
   wingGeo.computeVertexNormals();
   wingGeo.addGroup(0,18,0); wingGeo.addGroup(18,6,1);
   const wingMats=[lam(0xadb5bc,{side:THREE.DoubleSide}),lam(0x333b43,{side:THREE.DoubleSide})];
-  function createGull(parent){
+  function createGull(parent, detailed = false){
     const bird=new THREE.Group(); parent.add(bird);
     bird.name='Gabbiano dalle remiganti scure';
     mesh(birdBody,feathers,0,0,0,bird).scale.set(.085,.085,.25);
@@ -1036,6 +1209,15 @@ export function buildWorld(scene, data, hooks) {
       mesh(wingGeo,wingMats,0,0,0,pivot).scale.x=side;
       return pivot;
     });
+    if (detailed && artGeometry('GabbianoDistanza')) {
+      const body = replaceArt(bird, 'GabbianoDistanza');
+      const wings = bird.userData.wings.map((pivot, i) => {
+        const wing = replaceArt(pivot, 'AlaDistanza');
+        wing.scale.x = i ? 1 : -1;
+        return wing;
+      });
+      bird.userData.art = { body, wings };
+    }
     bird.traverse(o=>{o.userData.noShadow=true;});
     return bird;
   }
@@ -1044,14 +1226,24 @@ export function buildWorld(scene, data, hooks) {
   }
   const gulls=[];
 
-  for(let i=0;i<7;i++) gulls.push({b:createGull(gM),r:8+i*1.8,s:i*2.399,y:6.5+i*1.1,v:.18+i%3*.045,cx:i%2?7:-13,cz:-6-i%4*3});
-  animated.push(t=>{
-    if(!gM.visible) return;
-    for(const o of gulls){
-      const a=t*o.v+o.s;
-      o.b.position.set(o.cx+Math.cos(a)*o.r,o.y+Math.sin(t*.72+o.s)*.43,o.cz+Math.sin(a)*o.r);
-      o.b.rotation.set(Math.cos(t*.72+o.s)*.045,Math.atan2(Math.sin(a),-Math.cos(a)),-.19,'YXZ');
-      flapGull(o.b,t*13+o.s,Math.max(0,Math.sin(t*1.7+o.s))*.54);
+  for(let i=0;i<7;i++) gulls.push({b:createGull(gM,true),r:8+i*1.8,s:i*2.399,y:i<2 ? 3.2+i*.85 : 6.5+i*1.1,v:.18+i%3*.045,cx:i%2?7:-13,cz:-6-i%4*3});
+  animated.push((t, dt, ctx) => {
+    if (!gM.visible) return;
+    for (const o of gulls) {
+      const a = t * o.v + o.s;
+      const glide = THREE.MathUtils.smoothstep(Math.sin(t * .81 + o.s), -.12, .68);
+      o.b.position.set(o.cx + Math.cos(a) * o.r, o.y + Math.sin(t * .72 + o.s) * .28,
+        o.cz + Math.sin(a) * o.r);
+      o.b.rotation.set(Math.cos(t * .72 + o.s) * .047, Math.atan2(Math.sin(a), -Math.cos(a)),
+        -.11 - .12 * glide, 'YXZ');
+      flapGull(o.b, t * 11 + o.s, (1 - glide) * .56);
+      const art = o.b.userData.art;
+      if (art && ctx?.me) {
+        const p = ctx.me;
+        const near = Math.hypot(p.x - o.b.position.x, o.b.position.y, p.z - o.b.position.z) < 12;
+        art.body.geometry = artGeometry(near ? 'Gabbiano' : 'GabbianoDistanza');
+        for (const wing of art.wings) wing.geometry = artGeometry(near ? 'Ala' : 'AlaDistanza');
+      }
     }
   });
   // il molo di legno, con i pali
@@ -1100,6 +1292,22 @@ export function buildWorld(scene, data, hooks) {
   hullGeo.computeVertexNormals();
   for (let i = 0; i < hullBands.length - 1; i++) hullGeo.addGroup(i * hullOutline.length * 6, hullOutline.length * 6, i);
   const hullFloor = new THREE.ShapeGeometry(new THREE.Shape(hullOutline.map(([x, z]) => new THREE.Vector2(x * 0.56, -z)))).rotateX(-Math.PI / 2);
+  const boatPaint = new Map();
+  function paintBoat(geometry, col) {
+    if (!boatPaint.has(col)) {
+      const painted = geometry.clone();
+      const colors = painted.getAttribute('color');
+      const tint = new THREE.Color(col);
+      for (let i = 0; i < colors.count; i++) {
+        const red = colors.getX(i), green = colors.getY(i), blue = colors.getZ(i);
+        if (green <= red || green < blue * 0.9) continue;
+        const shade = Math.min(1.35, 0.46 + green * 2.4);
+        colors.setXYZ(i, tint.r * shade, tint.g * shade, tint.b * shade);
+      }
+      boatPaint.set(col, painted);
+    }
+    return boatPaint.get(col);
+  }
   function boat(x, z, col, ry, parent, lampara) {
     const g = new THREE.Group(); g.position.set(x, -0.3, z); g.rotation.y = ry; parent.add(g);
     const painted = lam(col, { side: THREE.DoubleSide }), wood = lam(0x997552, { side: THREE.DoubleSide });
@@ -1116,6 +1324,13 @@ export function buildWorld(scene, data, hooks) {
         const oar = new THREE.Group(); oar.position.set(side * 0.47, 0.46, 0.1); oar.rotation.y = side * 0.10; g.add(oar);
         mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.45, 6), wood, 0, 0, 0, oar).rotation.x = Math.PI / 2;
         box(0.17, 0.035, 0.43, 0xac835c, 0, 0, 0.86, oar);
+      }
+    }
+    const sculptedHull = replaceArt(g, lampara ? 'Barca' : 'BarcaPorto');
+    if (sculptedHull) {
+      if (!lampara) sculptedHull.geometry = paintBoat(sculptedHull.geometry, col);
+      for (const child of g.children) {
+        if (child.isGroup) child.visible = false;
       }
     }
     const b = { g, s: rnd(0, 6), y: -0.3 }; boats.push(b); return b;
@@ -1135,37 +1350,76 @@ export function buildWorld(scene, data, hooks) {
   // Tonino, che rammenda le reti seduto su una cassa
   box(0.7, 0.45, 0.6, 0x7a5a3a, -2.9, 0.22, 13.4, gM); solid(-2.9, 13.4, 1.6, 1.4);
   const toninoYaw = -2.52;
-  npc('tonino', -2.9, 13.4, toninoYaw, { parent: gM, seated: 'repair', lines: ['«Buona marea.»', '♪ … ♪'] });
+  const tonino = npc('tonino', -2.9, 13.4, toninoYaw, { parent: gM, seated: 'repair', lines: ['«Buona marea.»', '♪ … ♪'] });
   const fishingNet = new THREE.Group();
   fishingNet.name = 'Rete di Tonino'; fishingNet.position.set(-2.9, 0, 13.4); fishingNet.rotation.y = toninoYaw;
   gM.add(fishingNet);
   // Maglia in corda, da sopra le ginocchia fino alla banchina, con bordo e galleggianti.
   const columns = 12, rows = 9, cords = [];
-  function knot(i, j) {
-    const across = (i / columns - 0.5) * (1.35 + j / rows * 0.58);
-    const depth = j / rows;
-    return new THREE.Vector3(across, 0.045 + Math.pow(1 - depth, 1.42) * (0.73 - 0.34 * Math.abs(across)) + Math.sin(i * 0.9 + j) * 0.012, -0.46 - depth * 1.24);
+  const knots = Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: columns + 1 }, (_, col) => {
+    const depth = row / rows;
+    const across = (col / columns - 0.5) * (1.35 + depth * 0.58);
+    const rest = new THREE.Vector3(across,
+      0.045 + Math.pow(1 - depth, 1.42) * (0.73 - 0.34 * Math.abs(across)) + Math.sin(col * 0.9 + row) * 0.012,
+      -0.29 - depth * 1.41);
+    const motion = 1 - THREE.MathUtils.smoothstep(depth, 0, 0.49);
+    const right = THREE.MathUtils.smoothstep(col, 4, 8);
+    return { rest, point: rest.clone(), left: motion * (1 - right), right: motion * right,
+      sag: motion * Math.min(0.06, Math.min(Math.abs(col - 4), Math.abs(col - 8)) * 0.022) };
+  }));
+  function cord(a, b, radius) {
+    cords.push({ a, b, radius });
   }
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
-    if (i < columns) cords.push([knot(i, j), knot(i + 1, j + 1 <= rows ? j + 1 : j), j === rows ? 0.032 : 0.017]);
-    if (j < rows) cords.push([knot(i, j), knot(i > 0 ? i - 1 : i, j + 1), i === 0 || i === columns ? 0.028 : 0.017]);
-    if (j === 0 && i < columns) cords.push([knot(i, 0), knot(i + 1, 0), 0.030]);
+    if (i < columns) cord(knots[j][i], knots[Math.min(j + 1, rows)][i + 1], j === rows ? 0.018 : 0.009);
+    if (j < rows) cord(knots[j][i], knots[j + 1][Math.max(i - 1, 0)], i === 0 || i === columns ? 0.016 : 0.009);
+    if (j === 0 && i < columns) cord(knots[0][i], knots[0][i + 1], 0.016);
   }
   const ropes = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5), lam(0xffffff), cords.length);
+  ropes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const ropeDummy = new THREE.Object3D(), ropeDirection = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const ropeColors = [0x1b524e, 0x316f62, 0x4a8874, 0xe7bd7b].map(c => new THREE.Color(c));
-  cords.forEach(([a, b, radius], i) => {
-    ropeDirection.subVectors(b, a);
-    ropeDummy.position.copy(a).lerp(b, 0.5);
+  function placeCord({ a, b, radius }, i) {
+    ropeDirection.subVectors(b.point, a.point);
+    ropeDummy.position.copy(a.point).lerp(b.point, 0.5);
     ropeDummy.scale.set(radius, ropeDirection.length(), radius);
     ropeDummy.quaternion.setFromUnitVectors(up, ropeDirection.normalize());
-    ropeDummy.updateMatrix(); ropes.setMatrixAt(i, ropeDummy.matrix);
-    ropes.setColorAt(i, ropeColors[radius > 0.019 ? 3 : i % 3]);
+    ropeDummy.updateMatrix();
+    ropes.setMatrixAt(i, ropeDummy.matrix);
+  }
+  const movingCords = [];
+  cords.forEach((segment, i) => {
+    placeCord(segment, i);
+    ropes.setColorAt(i, ropeColors[segment.radius > 0.012 ? 3 : i % 3]);
+    if (segment.a.left + segment.a.right + segment.b.left + segment.b.right > 0) movingCords.push([segment, i]);
   });
+  ropes.computeBoundingSphere();
+  ropes.boundingSphere.radius += 0.4;
   fishingNet.add(ropes);
+
+  const pullLeft = new THREE.Vector3(), pullRight = new THREE.Vector3();
+  let nextNetFrame = 0;
+  animated.push((t, dt, context) => {
+    const here = context?.me;
+    if (!gM.visible || !here || Math.hypot(here.x + 2.9, here.z - 13.4) > 18 || t < nextNetFrame) return;
+    nextNetFrame = t + 0.030;
+    pullLeft.set(-0.010, -0.238, -0.018);
+    pullRight.set(0.010, -0.238, -0.018);
+    tonino.arms[0].lower.localToWorld(pullLeft);
+    tonino.arms[1].lower.localToWorld(pullRight);
+    fishingNet.worldToLocal(pullLeft).sub(knots[0][4].rest);
+    fishingNet.worldToLocal(pullRight).sub(knots[0][8].rest);
+    for (const row of knots) for (const { rest, point, left, right, sag } of row) {
+      if (!left && !right) continue;
+      point.copy(rest).addScaledVector(pullLeft, left).addScaledVector(pullRight, right);
+      point.y -= sag;
+    }
+    for (const [segment, i] of movingCords) placeCord(segment, i);
+    ropes.instanceMatrix.needsUpdate = true;
+  });
   const buoyGeo = new THREE.CapsuleGeometry(0.048, 0.074, 4, 8);
   for (let i = 0; i <= columns; i += 2) {
-    const p = knot(i, rows);
+    const p = knots[rows][i].rest;
     const buoy = mesh(buoyGeo, lam(i % 4 ? 0xad5a35 : 0xd4a45f), p.x, p.y + 0.045, p.z, fishingNet);
     buoy.rotation.z = Math.PI / 2;
   }
@@ -1182,6 +1436,12 @@ export function buildWorld(scene, data, hooks) {
     bakery.name = 'Interno esplorabile del forno di Donna Rosa';
     gM.add(bakery);
     const bx = -8.5, front = 19.65, back = 24.65;
+    if (artGeometry('Forno')) {
+      const frontage = mesh(artGeometry('Forno'), null, 0, 0, 0, bakery);
+      assignArt(frontage, 'Forno');
+      frontage.position.set(bx, 0, front - .013);
+      frontage.name = 'Finiture in pietra e intonaco del forno';
+    }
     const wood = lam(0x5d3925), oak = lam(0xa7794b), red = lam(0x784038);
     const glass = new THREE.MeshPhongMaterial({
       color: 0xc3e2e4, transparent: true, opacity: 0.13, depthWrite: false, shininess: 160, side: THREE.DoubleSide
@@ -1210,6 +1470,17 @@ export function buildWorld(scene, data, hooks) {
     wallPiece(lo,hi,0,height,back);
     solid(bx,back,hi-lo,0.28);
     villageCameraBlockers.push(box(7.06,0.22,back-front+0.39,roof,bx,height+0.11,(front+back)/2,bakery));
+    const bakeryTiles = artGeometry('CoppiBorgo');
+    if (bakeryTiles) {
+      const tileSpan = (back - front + 0.39) / 2;
+      for (const x of [-1, 1]) for (const z of [-1, 1]) {
+        const tiles = mesh(bakeryTiles, null, 0, 0, 0, bakery);
+        assignArt(tiles, 'CoppiBorgo');
+        tiles.name = 'Coppi del forno';
+        tiles.position.set(bx + x * 1.765, height + 0.21, (front + back + z * tileSpan) / 2);
+        tiles.scale.set(3.53, 1, tileSpan);
+      }
+    }
     box(7.05,0.18,back-front+0.25,retainingStone,bx,-0.09,(front+back)/2,bakery);
     streetSlab('Pavimento del forno',lo,hi,front-0.23,back,0.012,0.012);
     areas.push({id:'soglia-forno',x0:doorLeft-0.07,x1:doorRight+0.07,z0:18.55,z1:20.55},
@@ -1478,7 +1749,7 @@ export function buildWorld(scene, data, hooks) {
       exterior.add(cloud);
       caveClouds.push({cloud,x:cloud.position.x});
     }
-    const caveGulls=Array.from({length:5},()=>createGull(exterior));
+    const caveGulls=Array.from({length:5},()=>createGull(exterior,true));
     animated.push(t=>{
       if(!gG.visible || !exterior.visible) return;
       caveClouds.forEach(({cloud,x},i)=>{cloud.position.x=x+Math.sin(t*.031+i)*5.5;});
@@ -1694,12 +1965,46 @@ export function buildWorld(scene, data, hooks) {
   const basin=mesh(bottom,new THREE.MeshStandardMaterial({vertexColors:true,bumpMap:wetRock,bumpScale:.12,roughness:.91,
     emissive:0x101f31,emissiveIntensity:.72}),GX,0,CZ,gG);
   basin.name='Fondale profondo del lago';
+  const lakeTime = { value: 0 };
+  basin.material.onBeforeCompile = shader => {
+    shader.uniforms.lakeTime = lakeTime;
+    shader.vertexShader = 'varying vec3 lakeBedPoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nlakeBedPoint = position;'
+    );
+    shader.fragmentShader = 'varying vec3 lakeBedPoint;\nuniform float lakeTime;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>', `
+        vec2 point = lakeBedPoint.xz;
+        float t = lakeTime * 0.62;
+        float x = point.x * 2.8 + sin(point.y * 1.3 + t) * 0.73;
+        float z = point.y * 3.2 + sin(point.x * 1.8 - t) * 0.71;
+        float ripple = sin(x + z * 0.47 + t) + 0.73 * sin(z - x * 0.61 - t * 1.23);
+        float glint = (1.0 - smoothstep(0.026, 0.20, abs(ripple))) *
+          (0.63 + 0.37 * sin(z * 0.81 + x * 0.78 - t));
+        float depth = -lakeBedPoint.y;
+        float falloff = exp(-depth * 0.82) * smoothstep(0.025, 0.25, depth);
+        outgoingLight += vec3(0.075, 0.19, 0.24) * (0.10 + glint * 0.90) * falloff;
+        #include <opaque_fragment>
+      `
+    );
+  };
+  const wallSalt = artGeometry('SaleParete');
+  const clusterSalt = artGeometry('SaleGrappolo');
   // pareti di cristalli di sale (InstancedMesh)
   {
     const pos = [];
     for (let a = 0; a < Math.PI * 2; a += 0.07) for (let k = 0; k < 3; k++) { const r = 15.2 + k * 1.1 + srnd(-0.4, 0.4); const x = GX + Math.cos(a) * r, z = CZ + Math.sin(a) * r * 0.95; if (Math.abs(x - GX) < 1.6 && z > CZ + 12) continue; pos.push([x, z, srnd(1.5, 7) + k * 3, a]); }
-    const im = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x8ba9c3, emissive: 0x22334f, flatShading: true }), pos.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
-    pos.forEach(([x, z, hh, a], i) => im.setMatrixAt(i, m.compose(p.set(x, hh / 2, z), q.setFromEuler(e.set(srnd(-0.3, 0.3), a, srnd(-0.3, 0.3))), s.set(srnd(0.5, 1.1), hh / 2, srnd(0.5, 1.1)))));
+    const crystalWallMaterial = new THREE.MeshLambertMaterial({
+      color: wallSalt ? 0xb6cbdf : 0x8ba9c3, emissive: 0x22334f,
+      vertexColors: !!wallSalt, flatShading: true
+    });
+    const im = new THREE.InstancedMesh(wallSalt || new THREE.OctahedronGeometry(1, 0), crystalWallMaterial, pos.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const shades = [0xe3f4ff, 0xc3e6ee, 0xdcd9f2, 0xbad0dd].map(c => new THREE.Color(c));
+    pos.forEach(([x, z, hh, a], i) => {
+      im.setMatrixAt(i, m.compose(p.set(x, hh / 2, z), q.setFromEuler(e.set(srnd(-0.3, 0.3), a, srnd(-0.3, 0.3))),
+        s.set(srnd(0.5, 1.1), hh / 2, srnd(0.5, 1.1))));
+      if (wallSalt) im.setColorAt(i, shades[i % shades.length]);
+    });
     gG.add(im);
     // migliaia di piccoli cristalli: punti luminosi sulle pareti
     const sp = []; for (let i = 0; i < 900; i++) { const a = rnd(0, 6.28), r = rnd(14.6, 16.5); sp.push(GX + Math.cos(a) * r, rnd(0.3, 9), CZ + Math.sin(a) * r * 0.95); }
@@ -1709,10 +2014,38 @@ export function buildWorld(scene, data, hooks) {
   }
   // la volta, così alta che le torce non ci arrivano, con le stalattiti di sale
   { const dome = mesh(new THREE.CylinderGeometry(4, 18.5, 9, 28, 1, true), new THREE.MeshLambertMaterial({ color: 0x23232e, side: THREE.BackSide, flatShading: true }), GX, 15.5, CZ, gG); dome.userData.noShadow = true;
-    const stM = new THREE.MeshLambertMaterial({ color: 0xaec4d8, emissive: 0x1a2a3a, flatShading: true });
-    for (let i = 0; i < 70; i++) { const a = srnd(0, 6.28), r = srnd(5, 16), y = 11 + (16 - r) * 0.35 + 0.5, l = srnd(0.8, 3.2); const st = mesh(new THREE.ConeGeometry(srnd(0.12, 0.35), l, 5), stM, GX + Math.cos(a) * r, y - l / 2, CZ + Math.sin(a) * r * 0.95, gG); st.rotation.x = Math.PI; }
+    const stM = new THREE.MeshLambertMaterial({
+      color: wallSalt ? 0xcbdcea : 0xaec4d8, emissive: 0x1a2a3a,
+      vertexColors: !!wallSalt, flatShading: true
+    });
+    const ceiling = wallSalt && new THREE.InstancedMesh(wallSalt, stM, 70);
+    const hanging = new THREE.Object3D();
+    for (let i = 0; i < 70; i++) {
+      const a = srnd(0, 6.28), r = srnd(5, 16), y = 11 + (16 - r) * 0.35 + 0.5, l = srnd(0.8, 3.2);
+      const width = srnd(0.12, 0.35), x = GX + Math.cos(a) * r, z = CZ + Math.sin(a) * r * 0.95;
+      const original = mesh(new THREE.ConeGeometry(width, l, 5), stM, x, y - l / 2, z, gG);
+      original.rotation.x = Math.PI;
+      if (ceiling) {
+        original.visible = false;
+        hanging.position.set(x, y - l / 2, z);
+        hanging.rotation.set(Math.PI, i * 0.43, 0.14 * Math.sin(i));
+        hanging.scale.set(width, l / 2, width * 0.92);
+        hanging.updateMatrix();
+        ceiling.setMatrixAt(i, hanging.matrix);
+      }
+    }
+    if (ceiling) {
+      ceiling.name = 'Stalattiti di sale della Grotta';
+      gG.add(ceiling);
+    }
     // grandi grappoli di cristalli che brillano di luce propria
-    const crG = new THREE.OctahedronGeometry(1, 0), crM = [new THREE.MeshStandardMaterial({ color: 0xd8ecff, emissive: 0x67d2f3, emissiveIntensity: 1.35, roughness: 0.2, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0xeef6ff, emissive: 0xaacbfc, emissiveIntensity: 2.35, roughness: 0.2, flatShading: true })];
+    const crG = clusterSalt || new THREE.OctahedronGeometry(1, 0);
+    const crM = [
+      new THREE.MeshStandardMaterial({ color: 0xd8ecff, emissive: 0x67d2f3, emissiveIntensity: clusterSalt ? 0.72 : 1.35,
+        roughness: 0.27, flatShading: true, vertexColors: !!clusterSalt }),
+      new THREE.MeshStandardMaterial({ color: 0xeef6ff, emissive: 0xaacbfc, emissiveIntensity: clusterSalt ? 1.27 : 2.35,
+        roughness: 0.27, flatShading: true, vertexColors: !!clusterSalt })
+    ];
     for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + srnd(-0.12, 0.12), r = srnd(13.6, 14.6), x = GX + Math.cos(a) * r, z = CZ + Math.sin(a) * r * 0.95; if (Math.abs(x - GX) < 3.5 && z > CZ + 10) continue;
       const g = new THREE.Group(); g.position.set(x, 0, z); gG.add(g);
       for (let k = 0; k < 6; k++) { const hh = srnd(0.8, 2.6) * (k ? 1 : 1.5), m = mesh(crG, crM[k === 0 && i % 3 === 0 ? 1 : 0], srnd(-0.6, 0.6), hh * 0.5, srnd(-0.6, 0.6), g); m.scale.set(srnd(0.18, 0.3), hh * 0.55, srnd(0.18, 0.3)); m.rotation.set(srnd(-0.45, 0.45), srnd(0, 3), srnd(-0.45, 0.45)); }
@@ -1743,10 +2076,17 @@ export function buildWorld(scene, data, hooks) {
     roughness:.135, metalness:.02, clearcoat:.44, clearcoatRoughness:.14,
     emissive:0x1d5268,emissiveIntensity:.31, transparent:true,opacity:.22,depthWrite:false
   });
-  lakeGlass.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+  lakeGlass.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec2 lakeSurfacePoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nlakeSurfacePoint = position.xy;'
+    );
+    shader.fragmentShader = 'varying vec2 lakeSurfacePoint;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float radius = length(lakeSurfacePoint);
+      float shallows = smoothstep(4.0, 10.7, radius);
       float grazing = pow(1.0 - max(0.0, dot(normalize(vViewPosition), normal)), 3.1);
-      diffuseColor.a = mix(diffuseColor.a, 0.63, grazing);
+      vec3 tint = mix(vec3(0.082, 0.25, 0.35), vec3(0.21, 0.48, 0.52), shallows);
+      outgoingLight = mix(outgoingLight, tint, 0.22 + grazing * 0.11);
+      diffuseColor.a = mix(mix(0.34, 0.14, shallows), 0.65, grazing);
       #include <opaque_fragment>
     `);
   };
@@ -1754,7 +2094,11 @@ export function buildWorld(scene, data, hooks) {
   lake.name='Superficie trasparente del lago';
   lake.rotation.x=-Math.PI/2;
   lake.userData.noShadow=true;
-  animated.push(t=>{if(gG.visible) lakeNormals.offset.set((t*.011)%1,(t*.007)%1);});
+  animated.push(t => {
+    if (!gG.visible) return;
+    lakeTime.value = t;
+    lakeNormals.offset.set((t * .011) % 1, (t * .007) % 1);
+  });
   const caveLight = new THREE.PointLight(0x8dd7ea, 15, 25, 1.3); caveLight.position.set(GX - 2.2, 5, CZ + 2.6); gG.add(caveLight);
   // l'isola, poco più grande di una barca, con le quattro pietre in cerchio
   mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.5, 9), lam(0x5a5450), GX, -0.2, CZ, gG);
@@ -2832,7 +3176,7 @@ export function buildWorld(scene, data, hooks) {
     gL.visible = region === 'L';
   }
   function fogFor(zona, z) {
-    if (zona === 'marechiaro' || zona === 'scogli') return { c: 0xcfe4f4, near: 60, far: 320 };
+    if (zona === 'marechiaro' || zona === 'scogli') return { c: 0xc9dfea, near: 36, far: 195 };
     if (zona === 'grotta') {
       const t = THREE.MathUtils.smoothstep(z, 8.5, 17.5);
       const c = _c.setHex(0x05070e).lerp(_a.setHex(0xcfe4f4), t).getHex();
@@ -2842,6 +3186,18 @@ export function buildWorld(scene, data, hooks) {
     // durante la marea di luce il cielo di Luminos si scalda verso l'oro
     const st = tideState(), glowK = st.on ? Math.sin(st.t / 9 * Math.PI) : 0;
     return { c: FOG_L_NIGHT.clone().lerp(FOG_L_DAY, 1 - night).lerp(TIDE_GOLD, glowK * 0.6).getHex(), near: 45, far: 300 };
+  }
+
+  if (artGeometry('RivaDistanza')) {
+    for (const [x, y, z, angle] of [[-16.2,.19,18.3,.3],[16.4,.15,18.3,2.1],[-25.2,.3,16.9,-1.2],[27.2,.25,17.4,.8]]) {
+      const scrub = mesh(artGeometry('RivaDistanza'), null, 0, 0, 0, gM);
+      assignArt(scrub, 'RivaDistanza');
+      scrub.name = 'Macchia costiera';
+      scrub.position.set(x,y,z);
+      scrub.scale.setScalar(1.35);
+      scrub.rotation.y = angle;
+      scrub.userData.noShadow = true;
+    }
   }
 
   // Le increspature del porto restano separate dalle normali del lago e della costa della Grotta.
@@ -2869,23 +3225,123 @@ export function buildWorld(scene, data, hooks) {
   harborRipples.magFilter = THREE.LinearFilter;
   harborRipples.needsUpdate = true;
 
-  // Due creste rade seguono i tratti di sponda ai lati della banchina, con varchi tra gli scogli.
+  // Un campo di distanza dalla linea in cui le rocce intersecano il mare.
+  const shoreBounds = { value: new THREE.Vector4(-68, -21, 126, 46) };
+  const shoreWidth = 448, shoreHeight = 192, foamReach = 1.65;
+  const shorePixels = new Uint8Array(shoreWidth * shoreHeight).fill(255);
+  const shoreStepX = shoreBounds.value.z / shoreWidth;
+  const shoreStepZ = shoreBounds.value.w / shoreHeight;
+  const shoreX = shoreBounds.value.x, shoreZ = shoreBounds.value.y;
+
+  function markShore(a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, lengthSquared = dx * dx + dz * dz;
+    if (lengthSquared < 1e-8) return;
+    const minX = Math.max(0, Math.floor((Math.min(a.x, b.x) - foamReach - shoreX) / shoreStepX));
+    const maxX = Math.min(shoreWidth - 1, Math.ceil((Math.max(a.x, b.x) + foamReach - shoreX) / shoreStepX));
+    const minZ = Math.max(0, Math.floor((Math.min(a.z, b.z) - foamReach - shoreZ) / shoreStepZ));
+    const maxZ = Math.min(shoreHeight - 1, Math.ceil((Math.max(a.z, b.z) + foamReach - shoreZ) / shoreStepZ));
+    for (let iz = minZ; iz <= maxZ; iz++) for (let ix = minX; ix <= maxX; ix++) {
+      const px = shoreX + (ix + 0.5) * shoreStepX - a.x;
+      const pz = shoreZ + (iz + 0.5) * shoreStepZ - a.z;
+      const u = THREE.MathUtils.clamp((px * dx + pz * dz) / lengthSquared, 0, 1);
+      const distance = Math.hypot(px - dx * u, pz - dz * u);
+      const index = iz * shoreWidth + ix;
+      if (distance < foamReach) shorePixels[index] = Math.min(shorePixels[index], Math.round(distance / foamReach * 255));
+    }
+  }
+
+  const waterline = -0.385;
+  for (const rock of shorelineRocks) {
+    rock.updateWorldMatrix(true, false);
+    const positions = rock.geometry.attributes.position;
+    const indices = rock.geometry.index.array;
+    const points = Array.from({ length: positions.count }, (_, i) =>
+      new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(rock.matrixWorld));
+    for (let i = 0; i < indices.length; i += 3) {
+      const triangle = [points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]];
+      const contact = [];
+      for (let j = 0; j < 3; j++) {
+        const a = triangle[j], b = triangle[(j + 1) % 3];
+        if ((a.y > waterline) !== (b.y > waterline)) {
+          contact.push(a.clone().lerp(b, (waterline - a.y) / (b.y - a.y)));
+        }
+      }
+      if (contact.length === 2) markShore(contact[0], contact[1]);
+    }
+  }
+  const shoreTexture = new THREE.DataTexture(shorePixels, shoreWidth, shoreHeight, THREE.RedFormat);
+  shoreTexture.minFilter = shoreTexture.magFilter = THREE.LinearFilter;
+  shoreTexture.needsUpdate = true;
+  const shoreMap = { value: shoreTexture };
   const coastFoam = `
+    uniform vec4 harborWakePose;
+    uniform float harborWakeStrength;
+    uniform sampler2D harborShoreMap;
+    uniform vec4 harborShoreBounds;
+
+    float shoreFoam(vec2 p, float t) {
+      vec2 uv = (p - harborShoreBounds.xy) / harborShoreBounds.zw;
+      if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+      float d = texture2D(harborShoreMap, uv).r;
+      if (d > 0.98) return 0.0;
+      float crest = 0.27 + 0.15 * sin(dot(p, vec2(0.42, 0.69)) - t * 1.6);
+      float breaks = 0.44 + 0.56 * smoothstep(-0.74, 0.66,
+        sin(p.x * 2.8 + p.y * 1.9 - t * 0.83) + 0.27 * sin(p.x * 7.3 - p.y * 8.2));
+      float contact = 1.0 - smoothstep(0.025, 0.20, d);
+      float wash = (1.0 - smoothstep(0.022, 0.125, abs(d - crest))) * (1.0 - 0.56 * crest);
+      float fringe = 1.0 - smoothstep(0.15, 0.7, d);
+      return breaks * (contact * 0.51 + wash * 0.34 + fringe * 0.12);
+    }
+
+    float boatFoam(vec2 p, float t) {
+      if (harborWakeStrength < 0.01) return 0.0;
+      vec2 delta = p - harborWakePose.xy;
+      vec2 forward = harborWakePose.zw;
+      float behind = -dot(delta, forward) - 1.62;
+      float width = abs(dot(delta, vec2(-forward.y, forward.x)));
+      float end = 5.2 + 8.0 * harborWakeStrength;
+      if (behind < -0.15 || behind > end || width > 4.5) return 0.0;
+      float tail = 1.0 - smoothstep(end * 0.39, end, behind);
+      float open = 0.39 + 0.24 * behind;
+      float wave = sin(behind * 2.3 - t * 5.9) * (0.075 + behind * 0.008);
+      float crest = 1.0 - smoothstep(0.035, 0.22, abs(width - open - wave));
+      float ripple = 1.0 - smoothstep(0.02, 0.14, abs(width - open * 1.33 - wave));
+      float churn = (1.0 - smoothstep(0.07, 0.36 + behind * 0.055, width))
+        * (1.0 - smoothstep(1.0, end * 0.62, behind));
+      float streak = 0.63 + 0.37 * sin(behind * 7.3 - t * 7.0 + width * 19.0);
+      float start = smoothstep(-0.15, 0.38, behind);
+      return harborWakeStrength * start * tail * (crest * 0.63 + ripple * 0.26 + churn * 0.40) * streak;
+    }
     float harborFoam(vec2 p, float t) {
-      float ax = abs(p.x);
-      if (ax < 11.0 || ax > 56.0 || p.y < 8.0 || p.y > 19.0) return 0.0;
-      float coast = 14.0 + 1.1 * sin(p.x * 0.23) + 0.65 * sin(p.x * 0.59 + 0.7);
-      float drift = sin(t * 0.85 + p.x * 0.37) * 0.27;
-      float d = p.y - coast - drift;
-      float lip = 1.0 - smoothstep(0.05, 0.46, abs(d));
-      float wash = 1.0 - smoothstep(0.09, 0.86, abs(d + 1.03));
-      float gaps = smoothstep(-0.15, 0.72, sin(p.x * 0.67 + t * 0.31) + 0.31 * sin(p.x * 1.64 + t * 0.51));
-      float edge = smoothstep(11.0, 15.0, ax) * (1.0 - smoothstep(49.0, 56.0, ax));
-      return edge * gaps * (lip * 0.43 + wash * 0.17);
+      return min(0.86, shoreFoam(p, t) + boatFoam(p, t));
     }
   `;
-  sea.userData.coastFoam = coastFoam;
   const foamTime = { value: 0 };
+  const wakePose = { value: new THREE.Vector4(0, 0, 0, -1) };
+  const wakeStrength = { value: 0 };
+  sea.userData.coastFoam = coastFoam;
+  sea.userData.harborShoreMap = shoreMap;
+  sea.userData.harborShoreBounds = shoreBounds;
+  sea.userData.harborWakePose = wakePose;
+  sea.userData.harborWakeStrength = wakeStrength;
+  const wakePrevious = new THREE.Vector2();
+  let wakeTracking = false;
+  animated.push((t, dt) => {
+    if (!gM.visible || !marcoBoat.riding) {
+      wakeStrength.value = 0;
+      wakeTracking = false;
+      return;
+    }
+    const { x, z } = marcoBoat.g.position;
+    const distance = wakeTracking ? Math.hypot(x - wakePrevious.x, z - wakePrevious.y) : 0;
+    const speed = distance < 5 ? distance / Math.max(dt, 0.001) : 0;
+    wakePrevious.set(x, z);
+    wakeTracking = true;
+    const yaw = marcoBoat.g.rotation.y;
+    wakePose.value.set(x, z, -Math.sin(yaw), -Math.cos(yaw));
+    const intensity = THREE.MathUtils.smoothstep(speed, 0.35, 7.8);
+    wakeStrength.value = THREE.MathUtils.lerp(wakeStrength.value, intensity, 1 - Math.exp(-dt * 6));
+  });
   const harborMaterial = sea.material.clone();
   harborMaterial.normalMap = harborRipples;
   harborMaterial.normalScale.set(0.78, 0.78);
@@ -2893,6 +3349,10 @@ export function buildWorld(scene, data, hooks) {
   harborMaterial.shininess = 36;
   harborMaterial.onBeforeCompile = shader => {
     shader.uniforms.harborTime = foamTime;
+    shader.uniforms.harborShoreMap = shoreMap;
+    shader.uniforms.harborShoreBounds = shoreBounds;
+    shader.uniforms.harborWakePose = wakePose;
+    shader.uniforms.harborWakeStrength = wakeStrength;
     shader.vertexShader = 'varying vec2 harborPosition;\n' + shader.vertexShader.replace(
       '#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nharborPosition = (modelMatrix * vec4(transformed, 1.0)).xz;'

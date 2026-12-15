@@ -81,7 +81,8 @@ export function createFX(renderer, scene, camera, opts) {
     const cave=oldSea.userData.caveCoast;
     const water=new Water(new THREE.PlaneGeometry(width,height),{
       textureWidth:512, textureHeight:512, waterNormals:(normals ??= waterNormals()),
-      sunDirection:new THREE.Vector3(cave ? 22 : -30, cave ? 40 : 34, cave ? 60 : -44).normalize(),sunColor:cave ? 0xfff2d8 : 0xffe6c6,
+      sunDirection: new THREE.Vector3().fromArray(oldSea.userData.sunDirection ?? (cave ? [22, 40, 60] : [-30, 34, -44])).normalize(),
+      sunColor: oldSea.userData.sunColor ?? (cave ? 0xfff2d8 : 0xffe6c6),
       waterColor:cave ? 0x1e617f : 0x235c86,distortionScale:cave ? 1.55 : 1.25,fog:true,alpha:1
     });
     const depthAxis=cave ? '(36.0 - worldPosition.z)' : 'worldPosition.z';
@@ -91,6 +92,10 @@ export function createFX(renderer, scene, camera, opts) {
       .replace('vec3 scatter = max( 0.0, dot( surfaceNormal, eyeDirection ) ) * waterColor;',
         `vec3 nearColor = vec3(0.055, 0.32, 0.295); vec3 depthTint = mix(waterColor, nearColor, smoothstep(-62.0, 8.0, ${depthAxis})); vec3 scatter = (0.63 + 0.37 * max(0.0, dot(surfaceNormal, eyeDirection))) * depthTint;`);
     if (oldSea.userData.coastFoam) {
+      water.material.uniforms.harborShoreMap = oldSea.userData.harborShoreMap;
+      water.material.uniforms.harborShoreBounds = oldSea.userData.harborShoreBounds;
+      water.material.uniforms.harborWakePose = oldSea.userData.harborWakePose;
+      water.material.uniforms.harborWakeStrength = oldSea.userData.harborWakeStrength;
       water.material.fragmentShader = oldSea.userData.coastFoam + water.material.fragmentShader.replace(
         'vec3 outgoingLight = albedo;',
         'vec3 outgoingLight = mix(albedo, vec3(0.69, 0.84, 0.81), harborFoam(worldPosition.xz, time));'
