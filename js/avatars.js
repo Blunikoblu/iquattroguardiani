@@ -2,7 +2,7 @@
 // così le animazioni (camminata, saluto, festa, risata, incontro, attesa) valgono per tutti.
 // Guardano verso -Z, come la camera con yaw = 0.
 import * as THREE from 'three';
-import { artGeometry, attachArtCloth, replaceArt } from './marechiaro.js?v=202612151133';
+import { artGeometry, assignArt, attachArtCloth, replaceArt } from './marechiaro.js?v=202612161029';
 
 const cache = new Map();
 const G = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
@@ -281,6 +281,7 @@ function adult(r, o) {
   }
   const neck = part(cap(0.062, 0.082), skin, 0, 0.654, 0.015, r.body);
   neck.scale.z = 0.92;
+  r.neck = neck;
   if (o.basket) {
     const b = new THREE.Group(); b.position.set(0, -0.23, -0.14); r.arms[1].lower.add(b);
     part(cyl(.20,.15,.23,18),wovenCloth(0xb79464),0,-.1,0,b);
@@ -293,6 +294,69 @@ function adult(r, o) {
   }
   r.legs = o.robe ? [] : [-1, 1].map(side => leg(r.g, side * 0.10, r.hip, 0.34, 0.342, 0.072, pants, skin, std(0x3a2e26), std(0x605144), false));
 }
+// Una luce di rimbalzo tenue mantiene leggibili gli occhi in controluce.
+const courtSurface = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .73 });
+courtSurface.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.19;');
+};
+
+// Mantiene le articolazioni e riutilizza le mesh già presenti nel rig adulto.
+function courtStyle(r, name) {
+  if (!['Dress', 'Face', 'Hair', 'Eye', 'Sleeve', 'Cuff'].every(k => artGeometry(name + k))) return;
+  const dress = replaceArt(r.body, name + 'Dress', r.neck);
+  const face = replaceArt(r.head, name + 'Face');
+  const hair = r.head.children.find(m => m.isMesh && m !== face);
+  assignArt(hair, name + 'Hair');
+  hair.visible = true;
+  r.head.scale.setScalar(1.09);
+  r.headY = .78;
+  r.eyes.forEach((pivot, i) => {
+    const side = i ? 1 : -1;
+    replaceArt(pivot, name + 'Eye');
+    pivot.position.set(side * .064, .01, -.141);
+    pivot.rotation.y = -side * .24;
+  });
+  for (const arm of r.arms) {
+    arm.hand.scale.multiplyScalar(1.23);
+    arm.hand.position.y += .035;
+    replaceArt(arm.upper, name + 'Sleeve');
+    replaceArt(arm.lower, name + 'Cuff', arm.hand);
+  }
+  const surface = face.material;
+  r.body.traverseVisible(mesh => {
+    if (mesh.isMesh && mesh.material === surface) mesh.material = courtSurface;
+  });
+  if (name === 'Aldor') {
+    r.g.scale.setScalar(1.075);
+    return;
+  }
+  // Deformazioni calcolate una volta, con pesi animati sulla GPU.
+  function morph(mesh, adjust) {
+    const shape = mesh.geometry;
+    if (!shape.morphAttributes.position) {
+      const target = shape.attributes.position.clone();
+      for (let i = 0; i < target.count; i++) adjust(target, i, target.getY(i));
+      shape.morphAttributes.position = [target];
+    }
+    mesh.updateMorphTargets();
+  }
+  morph(dress, (p, i, y) => {
+    const bend = THREE.MathUtils.smoothstep(-y, -.075, .185);
+    p.setZ(i, p.getZ(i) * (1 - .42 * bend) - .685 * bend);
+    p.setY(i, y + .223 * THREE.MathUtils.smoothstep(-y, .13, .71));
+  });
+  morph(hair, (p, i, y) => {
+    const tip = THREE.MathUtils.smoothstep(-y, .085, .49);
+    p.setX(i, p.getX(i) + .046 * tip);
+    p.setY(i, y + .019 * tip);
+  });
+  r.courtPose = (time, seated) => {
+    dress.morphTargetInfluences[0] = seated ? 1 : 0;
+    hair.morphTargetInfluences[0] = Math.sin(time * 1.65);
+  };
+}
+
 const MARECHIARO_ART = {
   marco: {
     name: 'Marco', hip: .635, headY: .701, headScale: 1.18, torsoScale: [.94, 1, 1.04],
@@ -386,8 +450,8 @@ const BUILDERS = {
   },
   luca(c, r) { kid(c, r, { s: 0.86, top: 0x56704a, pants: 0x4a5a78, hair: 0x7a4a26, brow: 0x5a3418, style: 'curls', hood: true, strings: true, pack: 0x5a4636, pack2: 0x3e3026 }); },
   tonino(c, r) { adult(r, { cloth: 0x46586a, pants: 0x34343c, hair: 0xd8d4cc, beard: true, cap: 0x23365a }); },
-  alithea(c,r) { adult(r,{cloth:0xd9e1eb,apron:0xa6b8cf,hair:0xf0f0ee,long:true,robe:true,faceWidth:.96,iris:0x6a849d}); },
-  aldor(c,r) { adult(r,{cloth:0xc2c9c4,apron:0xe8e8d9,hair:0x605a50,robe:true,faceWidth:1.04,iris:0x567b9c}); },
+  alithea(c,r) { adult(r,{cloth:0xd9e1eb,apron:0xa6b8cf,hair:0xf0f0ee,long:true,robe:true,faceWidth:.96,iris:0x6a849d});  courtStyle(r, 'Alithea'); },
+  aldor(c,r) { adult(r,{cloth:0xc2c9c4,apron:0xe8e8d9,hair:0x605a50,robe:true,faceWidth:1.04,iris:0x567b9c});  courtStyle(r, 'Aldor'); },
   raccoglitrice(c, r) { adult(r, { cloth: 0xece6d8, apron: 0xc8bfa8, hair: 0x6a4a30, scarf: 0x8aa6c8, robe: true, basket: true }); },
   pescatore(c, r) { adult(r, { cloth: 0xc86a3a, pants: 0x2f3e56, hair: 0x4a3222, cap: 0x2f5a7a, skin: 0xc99070 }); },
   'mamma-marco'(c, r) { adult(r, { cloth: 0x668272, apron: 0xd7bc9a, hair: 0x50362b, long: true, pants: 0x53504b }); },
@@ -482,7 +546,7 @@ export class Avatar {
     BUILDERS[this.kind](new THREE.Color(color).getHex(), r);
     const art = MARECHIARO_ART[this.kind];
     if (art) finishMarechiaroAvatar(r, art);
-    Object.assign(this, { arms: r.arms, legs: r.legs, eyes: r.eyes, tail: r.tail, floats: !!r.floats, hip: r.hip, stone: r.stone });
+    Object.assign(this, { courtPose: r.courtPose, arms: r.arms, legs: r.legs, eyes: r.eyes, tail: r.tail, floats: !!r.floats, hip: r.hip, stone: r.stone });
     this.body.position.y = r.hip; this.head.position.y = r.headY;
     this.artSkeletons = r.artSkeletons;
     this.topY = r.hip + r.headY + 0.45;
@@ -520,6 +584,7 @@ export class Avatar {
   // L'andatura dipende dalla distanza reale percorsa, anche per gli altri visitatori.
   update(dt, speed, time, airborne = false) {
     const seated = !!this.seated;
+    this.courtPose?.(time, seated);
     const moving = !seated && !airborne && speed > 0.10;
     const run = THREE.MathUtils.smoothstep(speed, 2.2, 3.8);
     const reference = this.legs[0];

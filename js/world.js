@@ -8,10 +8,10 @@
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
 import {palaceInterior,marbleFloor} from './palazzo.js?v=202612151845';
-import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612151133';
+import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161029';
 import { AVATARS } from './config.js?v=202612151133';
 import { h, wrapText } from './util.js?v=202612151133';
-import { Avatar } from './avatars.js?v=202612151133';
+import { Avatar } from './avatars.js?v=202612161029';
 import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
