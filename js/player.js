@@ -5,9 +5,15 @@
 // Collisioni: un punto è libero se cade in almeno un'area (ristretta del raggio) e in nessun ostacolo.
 export function createCollider(R = 0.3) {
   const areas = [], solids = [];
+  function contains(a,x,z,m) {
+    if(a.off || !(x>=a.x0+m && x<=a.x1-m && z>=a.z0+m && z<=a.z1-m)) return false;
+    if(a.radius==null) return true;
+    const dx=x-(a.x0+a.x1)/2, dz=z-(a.z0+a.z1)/2;
+    return dx*dx+dz*dz <= (a.radius-m)**2;
+  }
   function blocked(x, z) {
     let inside = false;
-    for (const a of areas) if (!a.off && x >= a.x0 + R && x <= a.x1 - R && z >= a.z0 + R && z <= a.z1 - R) { inside = true; break; }
+    for (const a of areas) if (contains(a,x,z,R)) { inside = true; break; }
     if (!inside) return true;
     for (const s of solids) {
       if (s.off) continue; // ostacoli rimossi (radici ritirate, guado emerso…)
@@ -17,7 +23,7 @@ export function createCollider(R = 0.3) {
     return false;
   }
   // per la camera in terza persona: dentro un'area (senza considerare gli ostacoli bassi)
-  function open(x, z, m = 0.12) { return areas.some(a => !a.off && x >= a.x0 + m && x <= a.x1 - m && z >= a.z0 + m && z <= a.z1 - m); }
+  function open(x, z, m = 0.12) { return areas.some(a => contains(a,x,z,m)); }
   return { areas, solids, blocked, open, R };
 }
 

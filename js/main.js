@@ -5,14 +5,14 @@ import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612151133';
 import { h } from './util.js?v=202612151133';
 import { audio } from './audio.js?v=202612151133';
 import { Avatar, previewRenderer } from './avatars.js?v=202612161845';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612161845';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612162012';
 import { createDiario } from './diario.js?v=202612151133';
 import { createPowers } from './powers.js?v=202612151133';
 import { createAttivita } from './attivita.js?v=202612161845';
 import { createLuoghi } from './luoghi.js?v=202612151133';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612151133';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612162012';
 import { createNet } from './net.js?v=202612151133';
 import { createUI } from './ui.js?v=202612151133';
 
