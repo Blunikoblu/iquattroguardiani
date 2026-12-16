@@ -7,11 +7,11 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161345';
-import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161345';
+import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161545';
+import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161545';
 import { AVATARS } from './config.js?v=202612151133';
 import { h, wrapText } from './util.js?v=202612151133';
-import { Avatar } from './avatars.js?v=202612161345';
+import { Avatar } from './avatars.js?v=202612161545';
 import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
@@ -3325,7 +3325,7 @@ export function buildWorld(scene, data, hooks) {
     return new THREE.ShapeGeometry(path);
   })();
   const lanternGlass=new THREE.MeshStandardMaterial({color:0x4c879e,emissive:0x427dad,emissiveIntensity:.39,roughness:.21});
-  const archTrim = new THREE.TorusGeometry(.5,.035,6,24,Math.PI);
+  const archTrim = new THREE.TorusGeometry(.5,.035,4,14,Math.PI);
   function arcade(x,y,z,w,h,panes){
     const dark=mesh(archGeo,lanternGlass,x,y,z,palace);
     dark.rotation.y=-Math.PI/2;dark.scale.set(w,h,1);
@@ -3390,6 +3390,7 @@ export function buildWorld(scene, data, hooks) {
   }
   // Profilo della guglia di Blender, condiviso dalle cinque torri.
   const spire = new THREE.LatheGeometry([[1.19,0.0],[1.2,0.09],[1.02,0.21],[0.79,0.52],[0.53,1.05],[0.39,1.42],[0.43,1.49],[0.35,1.54],[0.14,2.38],[0.1,2.7],[0.0,3.06]].map(([r,y])=>new THREE.Vector2(r,y)),16);
+  const palaceMetal=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.43,emissive:0x100e18});
   const reliefPoints=[], reliefColors=[], reliefFaces=[];
   function reliefPart(geo,x,y,z,hex,rx=0,ry=0) {
     const start=reliefPoints.length/3, tint=new THREE.Color(hex);
@@ -3397,7 +3398,9 @@ export function buildWorld(scene, data, hooks) {
     const pos=geo.attributes.position;
     for(let i=0;i<pos.count;i++){
       reliefPoints.push(pos.getX(i),pos.getY(i),pos.getZ(i));
-      reliefColors.push(tint.r,tint.g,tint.b);
+      const pigments=geo.attributes.color;
+      if(pigments)reliefColors.push(pigments.getX(i),pigments.getY(i),pigments.getZ(i));
+      else reliefColors.push(tint.r,tint.g,tint.b);
     }
     for(let i=0;i<(geo.index?.count??pos.count);i++)reliefFaces.push(start+(geo.index?geo.index.getX(i):i));
     geo.dispose();
@@ -3447,14 +3450,80 @@ export function buildWorld(scene, data, hooks) {
     crown.name='Cornice della torre';
     arcade(x-r*1.04,h-6.3,z,.96,1.74,true);
     arcade(x-r*.98,h-3.22,z,.91,1.82,true);
-    mesh(spire,roofTile,x,h+.43,z,palace).scale.setScalar(r);
+    const peak=artGeometry('Guglie');
+    mesh(peak||spire,peak?palaceMetal:roofTile,x,h+.43,z,palace).scale.setScalar(r);
+    // Finestrature laterali delle lanterne e mensole della cornice.
+    for(const sign of [-1,1]){
+      for(const level of [h-6.3,h-3.22]){
+        const face=z+sign*r*(level<h-4?1.008:.946);
+        const turn=sign>0?0:Math.PI;
+        reliefPart(archGeo.clone().scale(.89,1.76,1),x,level,face,0x296388,0,turn);
+        reliefPart(new THREE.RingGeometry(.467,.533,12,1,0,Math.PI).scale(.89,1.76,1),x,level+1.267,face+sign*.026,brass,0,turn);
+        molding(x,level+.76,face+sign*.019,.057,1.57,.066,brass);
+        molding(x,level,face,.99,.102,.21,ivory);
+      }
+    }
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      reliefPart(new THREE.OctahedronGeometry(1).scale(.174,.463,.174),
+        x+r*Math.cos(a),h-.344,z+r*Math.sin(a),brass);
+    }
     for(const [dy,w,c] of [[.45,1.21,brass],[-.66,1.04,slate],[-3.82,1.05,slate],[.43+1.49*r,.443,brass]]){
       reliefPart(new THREE.CylinderGeometry(w*r,w*r,.14,16,1,true),x,h+dy,z,c);
     }
     for(const side of [-1,1]){
       molding(x-r*.68,h-3.58,z+side*r*.68,.28,5.87,.24,ivory);
     }
-    mesh(new THREE.SphereGeometry(r*.106,10,8),goldTrim,x,h+r*3.08+.48,z,palace);
+    if(h>25){
+      const baseY=h-7.5;
+      const length=baseY-14.15;
+      const face=x-r*1.07;
+      reliefPart(archGeo.clone().scale(1.3,length*.79,1),face,14,z,0x345079,0,-Math.PI/2);
+      reliefPart(new THREE.OctahedronGeometry(1).scale(.142,length*.32,.412),face-.049,14+length*.456,z,0x67c7d7);
+      for(const sign of [-1,1])molding(face,14+length*.353,z+sign*.655,.129,length*.69,.09,brass);
+    }
+    mesh(new THREE.SphereGeometry(r*.106,8,5),goldTrim,x,h+r*3.08+.48,z,palace);
+  }
+  // Cornici e logge condividono la geometria statica del prospetto.
+  const loggia=artGeometry('Logge');
+  for(const sign of [-1,1]){
+    for(const offset of [5.7,8.32]){
+      const z=GZ+sign*offset;
+      if(loggia)reliefPart(loggia.clone(),frontX,2.1,z,ivory);
+      for(const k of [-1,1])molding(frontX-.362,7.36,z+k*.578,.061,2.97,.048,brass);
+      reliefPart(new THREE.OctahedronGeometry(1).scale(.088,.302,.23),frontX-.511,7.45,z,0x65d4e5);
+      reliefPart(new THREE.TorusGeometry(.704,.076,4,14,Math.PI).scale(1,1.52,1),
+        frontX-.22,11.38,z,ivory,0,-Math.PI/2);
+    }
+    for(let i=0;i<5;i++){
+      const x=PX+1.6+i*3.86,z=GZ+sign*11.31,turn=sign>0?0:Math.PI;
+      molding(x-1.91,6.6,z,.39,13.21,.46,ivory);
+      for(const y of [2.4,8.34]){
+        reliefPart(archGeo.clone().scale(1.67,3.15,1),x,y,z,0x29638a,0,turn);
+        reliefPart(new THREE.RingGeometry(.467,.533,12,1,0,Math.PI).scale(1.67,3.15,1),x,y+2.268,z+sign*.052,brass,0,turn);
+        molding(x,y+1.37,z+sign*.052,.097,2.81,.123,ivory);
+        molding(x,y+1.87,z+sign*.052,1.65,.083,.123,ivory);
+        molding(x,y,z,2.064,.19,.56,ivory);
+      }
+    }
+    for(const y of [.36,7.12,12.96])molding(PX+9.34,y,GZ+sign*11.32,18.62,.22,.46,brass);
+    for(let i=0;i<5;i++){
+      const z=GZ+sign*(5.6+i*1.28);
+      molding(frontX+.22,14.74,z,1.136,.14,.818,brass);
+    }
+  }
+  for(const z of [-3.76,3.76]){
+    reliefPart(archGeo.clone().scale(1.32,2.94,1),roseX-.345,14.14,GZ+z,0x244d75,0,-Math.PI/2);
+    reliefPart(new THREE.RingGeometry(.467,.533,12,1,0,Math.PI).scale(1.32,2.94,1),roseX-.41,16.257,GZ+z,brass,0,-Math.PI/2);
+    reliefPart(new THREE.OctahedronGeometry(1).scale(.134,1.19,.385),roseX-.413,15.85,GZ+z,0x74d9de);
+  }
+  // Richiamo ai due soli del timpano. Le punte sono nello stesso gruppo dei fregi.
+  for(const [offset,height,r] of [[-.73,9.88,.41],[.74,9.93,.61]]){
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8, reach=r+(i%2?.13:.215);
+      reliefPart(new THREE.OctahedronGeometry(1).scale(.045,i%2?.088:.166,.047),
+        frontX-1.355,height+Math.cos(a)*reach,GZ+offset+Math.sin(a)*reach,brass,a);
+    }
   }
   const carving=new THREE.BufferGeometry().setIndex(reliefFaces);
   carving.setAttribute('position',new THREE.Float32BufferAttribute(reliefPoints,3));
@@ -3467,18 +3536,23 @@ export function buildWorld(scene, data, hooks) {
   }
   const doorTex = canvasTex(768,1024,(g,w,h)=>{
     const stone=g.createLinearGradient(0,0,w,h);
-    stone.addColorStop(0,'#e1c99b');stone.addColorStop(.52,'#b49773');stone.addColorStop(1,'#755c4c');
+    stone.addColorStop(0,'#bd8061');stone.addColorStop(.47,'#864538');stone.addColorStop(1,'#452736');
     g.fillStyle=stone;g.fillRect(0,0,w,h);
+    for(let j=0;j<w;j+=3){
+      g.strokeStyle=j%4?'#ffd18d16':'#26172938';g.lineWidth=.85;
+      g.beginPath();g.moveTo(j,0);
+      g.bezierCurveTo(j+11*Math.sin(j),302,j-13*Math.cos(j),611,j,1024);g.stroke();
+    }
     for(let i=0;i<3300;i++){
       const x=(i*67+i*i*13)%w,y=(i*41+i*i*7)%h;
       g.fillStyle=i%2?'#f4dfb32c':'#3e2e2933';g.fillRect(x,y,1+i%5,1+i%3);
     }
-    g.strokeStyle='#654939';g.lineWidth=7;
+    g.strokeStyle='#daa15a';g.lineWidth=7;
     for(const off of [19,42,60])g.strokeRect(off,off,w-2*off,h-2*off);
     for(const bx of [192,576]){
       const carve = draw => {
-        g.save();g.translate(-1,2.8);g.strokeStyle='#5e4235';g.lineWidth=7.2;g.beginPath();draw();g.stroke();g.restore();
-        g.save();g.translate(1,-.8);g.strokeStyle='#edd8ad';g.lineWidth=2.5;g.beginPath();draw();g.stroke();g.restore();
+        g.save();g.translate(-1,2.8);g.strokeStyle='#33192b';g.lineWidth=7.2;g.beginPath();draw();g.stroke();g.restore();
+        g.save();g.translate(1,-.8);g.strokeStyle='#ffcf80';g.lineWidth=3.7;g.beginPath();draw();g.stroke();g.restore();
       };
       for(const row of [298,574,842]){
         carve(()=>g.roundRect(bx-117,row-122,234,244,27));
@@ -3525,9 +3599,11 @@ export function buildWorld(scene, data, hooks) {
     const localZ=-side*1.284;
     const leaf=box(.22,8.55,2.54,doorMat,0,4.31,localZ,hinge);
     leaf.name='Battente con bassorilievi';
+    const inlay=artGeometry('Battenti');
+    if(inlay)mesh(inlay,palaceMetal,0,0,localZ,hinge).scale.z=-side;
     box(.37,.32,2.59,goldTrim,-.055,.26,localZ,hinge);
     for(const inz of [-1,1])box(.23,8.47,.085,goldTrim,-.12,4.29,localZ+inz*1.21,hinge);
-    const handle=mesh(new THREE.TorusGeometry(.214,.046,10,22),goldTrim,-.29,3.98,localZ-side*.84,hinge);
+    const handle=mesh(new THREE.TorusGeometry(.214,.046,6,18),goldTrim,-.29,3.98,localZ-side*.84,hinge);
     handle.rotation.y=-Math.PI/2;
     mesh(new THREE.SphereGeometry(.082,12,8),goldTrim,-.16,4.19,localZ-side*.84,hinge);
   }
@@ -3539,17 +3615,17 @@ export function buildWorld(scene, data, hooks) {
   }
   for(let i=0;i<=26;i++){
     const a=i/26*Math.PI;
-    const block=box(.78,.70,.48,i%6===0?courtStone:saltWhite,doorX+.13,8.70+Math.sin(a)*2.96,GZ+Math.cos(a)*2.96,palace);
-    block.rotation.x=a;
+    const block=box(.78,.70,.48,i%6===0?goldTrim:saltWhite,doorX+.13,8.70+Math.sin(a)*2.96,GZ+Math.cos(a)*2.96,palace);
+    block.rotation.x=-a;
   }
-  const tympanum=mesh(new THREE.CircleGeometry(2.58,44,0,Math.PI),courtStone,doorX+.08,8.58,GZ,palace);
+  const tympanum=mesh(new THREE.CircleGeometry(2.58,44,0,Math.PI),roofTile,doorX+.08,8.58,GZ,palace);
   tympanum.rotation.y=-Math.PI/2;
   for(const [z,y,r,mat] of [[-.73,9.88,.41,saltWhite],[.74,9.93,.61,goldTrim]]){
     const sun=mesh(new THREE.CylinderGeometry(r,r,.13,24),mat,doorX-.064,y,GZ+z,palace);
     sun.rotation.z=Math.PI/2;
   }
   // Doppia ghiera di conci profondi, fregio e chiave scolpita.
-  const carvedStone=new THREE.MeshStandardMaterial({color:0xe9dcc9,map:dryStoneTex,bumpMap:dryStoneTex,bumpScale:.061,roughness:.72});
+  const carvedStone=new THREE.MeshStandardMaterial({color:0xffe6c6,bumpMap:saltBump,bumpScale:.032,roughness:.72});
   for(const side of [-1,1]){
     const z=GZ+3.68*side;
     box(1.38,.29,1.03,carvedStone,doorX+.03,.20,z,palace);
@@ -3561,9 +3637,9 @@ export function buildWorld(scene, data, hooks) {
     const a=i/32*Math.PI,r=3.54;
     const block=box(i===16?1.09:.78,i===16?.76:.56,i===16?.46:.337,
       i===16?goldTrim:carvedStone,doorX-.117,8.64+Math.sin(a)*r,GZ+Math.cos(a)*r,palace);
-    block.rotation.x=a;
+    block.rotation.x=-a;
   }
-  const fillet=mesh(new THREE.TorusGeometry(3.83,.062,8,56,Math.PI),goldTrim,doorX-.438,8.64,GZ,palace);
+  const fillet=mesh(new THREE.TorusGeometry(3.83,.062,5,40,Math.PI),goldTrim,doorX-.438,8.64,GZ,palace);
   fillet.rotation.y=-Math.PI/2;
   const entranceBarrier={x:doorX,z:GZ,w:.46,d:5.16,off:false};
   solids.push(entranceBarrier);
