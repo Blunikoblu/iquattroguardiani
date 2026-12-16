@@ -7,11 +7,11 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161545';
-import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161545';
+import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161845';
+import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161845';
 import { AVATARS } from './config.js?v=202612151133';
 import { h, wrapText } from './util.js?v=202612151133';
-import { Avatar } from './avatars.js?v=202612161545';
+import { Avatar } from './avatars.js?v=202612161845';
 import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
@@ -2882,8 +2882,8 @@ export function buildWorld(scene, data, hooks) {
   // spezza in speroni decentrati senza alterare la quota dei percorsi.
   function gardenRock(radius,height,seed,depth=1,n=18) {
     const vertices=[], shades=[], faces=[];
-    const layers=[[.96,0,0x899f73],[1.04,.055,0x708052],[1,.11,0xeccba3],
-      [.95,.23,0xbe9d95],[.76,.29,0x827693],[.83,.34,0xbcabc5],
+    const layers=[[.96,0,0x5d9561],[1.04,.055,0x396b58],[1,.11,0xd3aa8c],
+      [.95,.23,0x99828c],[.76,.29,0x827693],[.83,.34,0xbcabc5],
       [.65,.55,0x857997],[.46,.63,0x615c81],[.22,.84,0x514c71]];
     const color=new THREE.Color();
     for(const [j,[width,d,c]] of layers.entries())for(let i=0;i<n;i++){
@@ -2907,6 +2907,19 @@ export function buildWorld(scene, data, hooks) {
     for(let i=0;i<n;i++){
       const next=(i+1)%n;
       faces.push(last,next,i,last+1,ring+i,ring+next);
+    }
+    // Speroni di Blender nello stesso disegno del nucleo. Il bordo calpestabile resta invariato.
+    const crags=n>=18 && artGeometry('Scogli');
+    if(crags){
+      const offset=vertices.length/3, p=crags.attributes.position,c=crags.attributes.color;
+      const cs=Math.cos(seed),sn=Math.sin(seed);
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
+        const scale=1+.054*Math.sin(seed+6*x-4*z);
+        vertices.push(radius*(cs*x-sn*z)*scale,height*(y+.047*(.5-y)*Math.sin(7*z+seed)),depth*radius*(sn*x+cs*z)*scale);
+        shades.push(c.getX(i),c.getY(i),c.getZ(i));
+      }
+      for(const i of crags.index.array)faces.push(offset+i);
     }
     const geo=new THREE.BufferGeometry().setIndex(faces);
     geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
@@ -2958,7 +2971,7 @@ export function buildWorld(scene, data, hooks) {
   const shrubMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,emissive:0x0b1214});
   // Cuscini bassi e tralci seguono la stessa trasformazione delle terrazze.
   const [myrtle,facets]=[[[1.0,0.0,-0.045],[0.651,0.628,-0.045],[-0.205,0.692,-0.045],[-0.989,0.367,-0.045],[-0.813,-0.302,-0.045],[-0.24,-0.809,-0.045],[0.596,-0.576,-0.045],[0.754,0.131,0.52],[0.313,0.467,0.288],[-0.363,0.451,0.559],[-0.766,0.096,0.302],[-0.592,-0.332,0.494],[0.028,-0.51,0.405],[0.627,-0.304,0.373],[0.13,-0.08,0.69]],[[0,1,7],[1,8,7],[7,8,14],[1,2,8],[2,9,8],[8,9,14],[2,3,9],[3,10,9],[9,10,14],[3,4,10],[4,11,10],[10,11,14],[4,5,11],[5,12,11],[11,12,14],[5,6,12],[6,13,12],[12,13,14],[6,0,13],[0,7,13],[13,7,14]]];
-  const greensL=[0x3c8869,0x78a64f,0x429980,0x8ab64a].map(c=>new THREE.Color(c));
+  const greensL=[0x21775d,0x77b767,0x379b83,0x9aca57].map(c=>new THREE.Color(c));
   function gardenBorder(parent,patches){
     const vertices=[],tints=[],faces=[];
     const shade=new THREE.Color();
@@ -2979,22 +2992,37 @@ export function buildWorld(scene, data, hooks) {
         }
         for(const [a,b,c] of facets)faces.push(base+a,base+b,base+c);
       }
+      // Foglie piegate attorno ai cuscini, con variazioni regolari e ripetibili.
+      for(let j=0;j<13;j++){
+        const a=t+2.4*j,reach=size*(.39+.29*Math.sin(j*4+t)),h=size*(.58+.29*Math.cos(3*a));
+        const dx=Math.cos(a),dz=Math.sin(a),b=vertices.length/3,c=greensL[j%4];
+        const px=x+dx*reach,pz=z+dz*reach;
+        point(px,y,pz,c,.42);
+        for(const k of [-1,1])point(px+.21*dx-.084*k*dz,y+h*.81,pz+.21*dz+.084*k*dx,c,1.14);
+        point(px+.42*dx,y+h,pz+.42*dz,c,1.39);
+        faces.push(b,b+1,b+2,b+1,b+3,b+2);
+      }
       if(!drop)return;
       for(let j=-1;j<=1;j++){
-        const start=vertices.length/3;
         const color=greensL[(i+2+j)%4];
-        const length=size*(1.12-.43*Math.abs(j)+.19*Math.sin(t*7));
+        const length=size*(1.86-.68*Math.abs(j)+.51*Math.sin(t*7+j));
         for(let k=0;k<=5;k++){
-          const q=k/5, w=size*(1-q*.88)*(k%2 ? .13 : .21);
-          const outward=drop+(k===0?-.44*size:.045+.07*Math.sin(k*.8));
+          const q=k/5, w=size*(1-q*.79)*.035;
+          const outward=drop+(k===0?-.44*size:.18+.12*Math.sin(k*.8));
           const center=size*(.29*j+.072*Math.sin(3*k+t));
           for(const side of [-1,1]){
             const u=center+side*w;
             point(x+cs*outward-sn*u,y+.105-q*length,z+sn*outward+cs*u,color,1.08-.48*q);
           }
           if(k){
-            const b=start+2*k;
-            faces.push(b-2,b-1,b,b-1,b+1,b);
+            const b=vertices.length/3-2,prev=b-(k===1?2:4);
+            faces.push(prev,prev+1,b,prev+1,b+1,b);
+            const sign=k%2?1:-1, reach=size*(.28-.14*q)*sign;
+            const tx=x+cs*outward-sn*center,tz=z+sn*outward+cs*center;
+            const ty=y+.105-q*length;
+            point(tx-sn*reach+cs*.084,ty+.143,tz+cs*reach+sn*.084,color,1.43);
+            point(tx-sn*reach*.81,ty-.088,tz+cs*reach*.81,color,.88);
+            faces.push(prev,b+2,b,b,b+2,b+3);
           }
         }
       }
@@ -3008,12 +3036,12 @@ export function buildWorld(scene, data, hooks) {
   const mainBorder=[];
   const gardenBeds=[];
   function plantBed(parent,spots){
-    const bed=new THREE.InstancedMesh(shrubGeo,shrubMat,spots.length);
+    const bed=new THREE.InstancedMesh(artGeometry('Fioriture')||shrubGeo,shrubMat,spots.length);
     const sprig=new THREE.Object3D();
     spots.forEach(([x,y,z,size],i)=>{
       sprig.position.set(x,y,z);
       sprig.rotation.y=i*2.4+x;
-      sprig.scale.setScalar(size);
+      sprig.scale.set(size,size*(1.09+.24*Math.sin(i*3.7+x)),size);
       sprig.updateMatrix();
       bed.setMatrixAt(i,sprig.matrix);
       bed.setColorAt(i,new THREE.Color(i%3===0?0xc7e6ff:i%3===1?0xffead0:0xffffff));
@@ -3032,6 +3060,10 @@ export function buildWorld(scene, data, hooks) {
     }
   }
   plantRim(GXL,GZ,10.94,9.78,[1.04,1.26,1.91,2.09,2.76,3.37,3.95,4.27,5.12,5.31]);
+  // Bordo interno della terrazza centrale, interrotto agli sbocchi dei ponti.
+  for(const a of [1.04,1.26,1.91,2.09,2.76,3.37,3.95,4.27,5.12,5.31]){
+    mainBorder.push([GXL+11.59*Math.cos(a),.008,GZ+10.38*Math.sin(a),a,1.34,.92]);
+  }
   // Campate decorative di Blender. L'ultima parte dalla seconda terrazza.
   const terraces = [];
   const terraceLayout = [
@@ -3165,7 +3197,18 @@ export function buildWorld(scene, data, hooks) {
   // l'albero che cambia il colore delle foglie al ritmo di un respiro
   const treeX = GXL - 6, treeZ = GZ + 5;
   solidR(treeX, treeZ, 0.6);
-  const barkL = new THREE.MeshStandardMaterial({ color: 0xb59a84, emissive:0x321f33, bumpMap:wetRock, roughness:.74, bumpScale:.09 });
+  const barkL = new THREE.MeshStandardMaterial({color:0x89b6d2,emissive:0x22284b,roughness:.36,metalness:.18});
+  const iridescence=artGeometry('AlberoIride');
+  if(iridescence){
+    const facetsMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.19,metalness:.17,
+      emissive:0x193e59,flatShading:true});
+    mesh(iridescence,facetsMat,treeX,0,treeZ,gL);
+    animated.push(t=>{if(gL.visible)facetsMat.emissiveIntensity=.61+.34*Math.sin(t*.9)+night*.79;});
+  }
+  for(let i=0;i<14;i++){
+    const a=2.4*i,r=1.2+.49*Math.cos(i*3.9);
+    gardenBeds.push([treeX+r*Math.cos(a),.015,treeZ+r*Math.sin(a),.55+.21*Math.sin(i*3.4)]);
+  }
   function branch(from, to, start, end) {
     const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), axis = b.clone().sub(a);
     const middle = a.addScaledVector(axis, 0.5);
@@ -3230,20 +3273,20 @@ export function buildWorld(scene, data, hooks) {
   crownsL.forEach(([x,y,z,r], group) => {
     for (let i = 0; i < 60; i++) {
       const a = i * 2.39996, h = (i / 59) * 2 - 1;
-      const rad = r * (0.45 + ((i * 13 + group) % 23) / 42);
+      const rad = r * (.52 + ((i * 13 + group) % 23) / 32);
       const ring = Math.sqrt(1 - h * h) * rad;
-      leaf.position.set(treeX + x + Math.cos(a) * ring, y + h * rad * .79 - .19*ring*ring, treeZ + z + Math.sin(a) * ring);
-      leaf.rotation.set(Math.sin(a)*.89, a+group, Math.cos(a)*.91);
+      leaf.position.set(treeX + x + Math.cos(a) * ring, y + h * rad * .82 - .34*ring*ring, treeZ + z + Math.sin(a) * ring);
+      leaf.rotation.set(0,-a,Math.PI*.52+.86*h+.17*Math.sin(a*7),'YXZ');
       const size = .17 + i % 9 * .024;
-      leaf.scale.set(size*1.12,size*1.13,size);
+      leaf.scale.set(size*1.36,size*1.26,size);
       leaf.updateMatrix();
       const index = group * 60 + i;
       leaves.setMatrixAt(index, leaf.matrix);
-      leaves.setColorAt(index, leafColor.setHSL(.44+(i%7)*.052,.74,.38+(i%5)*.14));
+      leaves.setColorAt(index, leafColor.setHSL(.43+(i%8)*.046,.66,.48+(i%5)*.11));
     }
   });
   gL.add(leaves);
-  animated.push(t => { if (!gL.visible) return; const b = (Math.sin(t * 0.9) + 1) / 2; leafMat.color.setHSL(0.35 + b * 0.45, 0.55, 0.62); leafMat.emissive.setHSL(.35+b*.45,.68,.32); leafMat.emissiveIntensity=.49+.72*night; });
+  animated.push(t => { if (!gL.visible) return; const b = (Math.sin(t * 0.9) + 1) / 2; leafMat.color.setHSL(0.35 + b * 0.45, 0.48, 0.78); leafMat.emissive.setHSL(.35+b*.45,.68,.32); leafMat.emissiveIntensity=.85+1.15*night; });
   add({ id: 's-albero', name: "L'albero", pos: [treeX, 1.2, treeZ], radius: 2.2, secret: 'albero', markerY: 5.4, desc: "Cambia colore al ritmo di un respiro.",
     open: () => [h('h2', {}, 'I Giardini Sospesi'), h('p', {}, 'Terrazze di cristallo che fluttuano a diverse altezze, collegate da ponti di luce. Questo albero cambia il colore delle foglie al ritmo di un respiro.'), h('p', {}, 'Giulia è rimasta ferma a guardarlo a lungo, e lo ha descritto sul taccuino nuovo che le ha regalato la Regina.')] });
   // gli uccelli con la coda lunga come quella degli aquiloni
