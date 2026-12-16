@@ -7,11 +7,11 @@
 // Si vede solo la regione in cui ti trovi (più leggero sui telefoni).
 // I pannelli sono costruiti con h() (DOM + textContent): niente innerHTML.
 import * as THREE from 'three';
-import {palaceInterior,marbleFloor} from './palazzo.js?v=202612151845';
-import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161029';
+import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161345';
+import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161345';
 import { AVATARS } from './config.js?v=202612151133';
 import { h, wrapText } from './util.js?v=202612151133';
-import { Avatar } from './avatars.js?v=202612161029';
+import { Avatar } from './avatars.js?v=202612161345';
 import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
@@ -3588,7 +3588,9 @@ export function buildWorld(scene, data, hooks) {
       palaceOpened ? null : h('p', {}, h('button', {class:'btn',type:'button',onclick:openPalace},'Apri il portone'))] });
 
   // Sala della profezia del capitolo 4 e stanze degli ospiti descritte nel capitolo 5.
-  const interior=palaceInterior(palace,PX,GZ,canvasTex);
+  const carvedThrone = ['Base','Arco','BraccioSx','BraccioDx','GugliaSx','GugliaDx']
+    .every(key => artGeometry('Trono'+key));
+  const interior=palaceInterior(palace,PX,GZ,canvasTex,carvedThrone,artGeometry('SalaManti'),artGeometry('LampadaSale'));
   const aisleStone=interior.runnerMat;
   const marble=mesh(marbleFloor(rearX-hallStart,12.33),
     interior.marbleMat,(rearX+hallStart)/2,.012,GZ,palace);
@@ -3596,20 +3598,34 @@ export function buildWorld(scene, data, hooks) {
   const aisle=box(15.7,.026,2.56,aisleStone,doorX+8.28,.019,GZ,palace);
   aisle.name='Corsia intarsiata';
   for(const side of [-1,1]) box(15.8,.027,.059,goldTrim,doorX+8.28,.025,GZ+side*1.32,palace);
-  const ceilingCrystals=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1,0),
-    new THREE.MeshStandardMaterial({ color:0xffe6c6,emissive:0xffbc75,emissiveIntensity:.62,
-      roughness:.25,flatShading:true }),820);
+  // Riflessi sulle otto facce, senza luci aggiuntive per i singoli pendenti.
+  const pendantShape=new THREE.OctahedronGeometry(1,0);
+  const pendantFacets=[];
+  for(let i=0;i<pendantShape.attributes.position.count;i++){
+    const f=[1.43,.68,1.15,.84,.83,1.33,.63,1.08][Math.floor(i/3)];
+    const glow=pendantShape.attributes.position.getY(i)===0?1.1:.77;
+    pendantFacets.push(f*glow,f*glow,f*glow);
+  }
+  pendantShape.setAttribute('color',new THREE.Float32BufferAttribute(pendantFacets,3));
+  const ceilingCrystals=new THREE.InstancedMesh(pendantShape,
+    new THREE.MeshBasicMaterial({vertexColors:true}),820);
   ceilingCrystals.name='Cristalli di sale sospesi';
   const crystal=new THREE.Object3D(), color=new THREE.Color();
-  for(let i=0;i<ceilingCrystals.count;i++){
-    const angle=i*2.39996, radius=.16+Math.sqrt((i*37%211)/211)*1.62;
-    const x=PX+3.46+(i%4)*4.24+Math.cos(angle)*radius,z=GZ+Math.sin(angle)*radius*1.52;
-    const drop=.31+(i*17%61)/72+(1.8-radius)*.88;
-    crystal.position.set(x,12.73-drop*.66,z);
-    crystal.rotation.set(Math.sin(i)*.21,i*.81,Math.cos(i*.9)*.13);
-    crystal.scale.set(.046+i%8*.009,drop,.045+i%5*.01);crystal.updateMatrix();
-    ceilingCrystals.setMatrixAt(i,crystal.matrix);
-    ceilingCrystals.setColorAt(i,color.setHex([0xffce98,0xffedc4,0x99d1f6][i%3]));
+  // 205 pendenti per lampadario, in quattro corone e una goccia centrale.
+  const pendantTiers=[[72,1.52,12.32],[60,1.15,11.98],[44,.786,11.63],[28,.445,11.27],[1,0,10.96]];
+  let pendant=0;
+  for(let bay=0;bay<4;bay++)for(const [count,radius,y] of pendantTiers){
+    for(let j=0;j<count;j++){
+      const a=j*2*Math.PI/count;
+      const length=radius===0?1.06:.34+.35*(.5+.5*Math.cos(a*(count===72?8:4)))+.16*(j%2);
+      crystal.position.set(PX+3.46+bay*4.24+radius*Math.cos(a),y-length*.47,GZ+radius*Math.sin(a));
+      crystal.rotation.set(0,j*.72,0);
+      const width=radius===0?.146:.046+.011*(j%3);
+      crystal.scale.set(width,length*.55,width);
+      crystal.updateMatrix();
+      ceilingCrystals.setMatrixAt(pendant,crystal.matrix);
+      ceilingCrystals.setColorAt(pendant++,color.setHex([0xffce81,0x7edaff,0xffefd0,0xc0eaff][j%4]));
+    }
   }
   ceilingCrystals.userData.noShadow=true;
   palace.add(ceilingCrystals);
@@ -3618,7 +3634,7 @@ export function buildWorld(scene, data, hooks) {
     light.position.set(x,5.9,GZ);palace.add(light);
   }
 
-  const daisStone=new THREE.MeshStandardMaterial({color:0xe6e1d6,bumpMap:saltBump,bumpScale:.035,roughness:.57});
+  const daisStone=new THREE.MeshStandardMaterial({color:0xe6e1d6,bumpMap:saltBump,bumpScale:.035,roughness:.76});
   // Il trono si alza su tre gradini percorribili.
   const daisX=PX+11.5,daisDepth=5.56;
   for(let i=0;i<3;i++){
@@ -3636,11 +3652,30 @@ export function buildWorld(scene, data, hooks) {
   const throneX=PX+16.01;
   const throne=box(.89,.27,1.42,ice,throneX,.98,GZ,palace);
   throne.name='Trono di ghiaccio luminoso';
-  box(.29,1.99,1.47,ice,throneX+.41,1.63,GZ,palace);
+  const throneBack=box(.29,1.99,1.47,ice,throneX+.41,1.63,GZ,palace);
   solid(throneX,GZ,1.02,1.57);
+  const throneParts = [[throne,'TronoBase'], [throneBack,'TronoArco']];
   for(const side of [-1,1]){
-    box(.97,.168,.26,ice,throneX,1.26,GZ+side*.71,palace);
-    mesh(new THREE.OctahedronGeometry(.19,0),ice,throneX+.36,2.33,GZ+side*.78,palace).scale.y=2.57;
+    const armrest=box(.97,.168,.26,ice,throneX,1.26,GZ+side*.71,palace);
+    const spire=mesh(new THREE.OctahedronGeometry(.19,0),ice,throneX+.36,2.33,GZ+side*.78,palace);
+    spire.scale.y=2.57;
+    const suffix = side < 0 ? 'Sx' : 'Dx';
+    throneParts.push([armrest,'TronoBraccio'+suffix], [spire,'TronoGuglia'+suffix]);
+  }
+  // Le sei parti scolpite condividono il centro della seduta e il materiale.
+  if (carvedThrone) {
+    ice.vertexColors=true;
+    ice.roughness=.41;
+    ice.clearcoat=.22;
+    ice.clearcoatRoughness=.36;
+    ice.color.setHex(0xffffff);
+    ice.emissive.setHex(0x14385b);
+    ice.bumpMap=null;
+    for (const [piece,key] of throneParts) {
+      piece.geometry=artGeometry(key);
+      piece.position.set(throneX,0,GZ);
+      piece.scale.setScalar(1);
+    }
   }
   halo(0x9de6ff,3.1,throneX+.3,1.91,GZ,palace,.27);
   const queen=npc('alithea',throneX+.02,GZ,Math.PI/2,{parent:gL,y:.80,seated:'seat'});
@@ -3669,7 +3704,20 @@ export function buildWorld(scene, data, hooks) {
   });
 
   // Quattro camere, con porte vere nelle pareti laterali della sala.
-  const roomNames=['Marco','Giulia','Sophia','Luca'],roomColor=[0x6586ac,0xad845f,0xa695bc,0x778d70];
+  const roomNames=['Marco','Giulia','Sophia','Luca'],roomColor=[0x427bb9,0xac6441,0xa499cd,0x498970];
+  const furnished=['Piumone','Testata','CuscinoSeta','TendaCamera'].every(key=>artGeometry(key));
+  const cream=new THREE.MeshLambertMaterial({color:0xfff1de});
+  const bedTones=[0x478cc8,0xc37847,0xb4a1db,0x569b70];
+  function textile(piece,key,index){
+    const geometry=artGeometry(key).clone(),c=geometry.attributes.color;
+    const tint=new THREE.Color(bedTones[index]);
+    for(let i=0;i<c.count;i++){
+      if(c.getX(i)>.91 && c.getY(i)>.95 && c.getZ(i)>.96)
+        c.setXYZ(i,tint.r,tint.g,tint.b);
+    }
+    piece.geometry=geometry;
+    piece.material=lam(0xffffff,{vertexColors:true,flatShading:false,side:THREE.DoubleSide});
+  }
   for(const side of [-1,1]){
     const partition=GZ+side*6.28,roomZ=GZ+side*8.34;
     const cells=[[PX+1.49,PX+9.7],[PX+9.7,rearX-.2]];
@@ -3681,17 +3729,37 @@ export function buildWorld(scene, data, hooks) {
       palaceWall(doorW,1.53,.31,mid,3.06,partition,false);
       for(const sx of [-1,1])box(.13,2.29,.40,goldTrim,mid+sx*doorW/2,1.145,partition,palace);
       const ceiling=box(b-a,0.21,4.51,alcove,mid,3.85,roomZ,palace);
+      ceiling.material=interior.skyMat;
       palaceWalls.push(ceiling);
       const bedX=b-1.68,bedZ=GZ+side*9.39;
-      interior.guestRoom(mid-PX,side,bedX-PX,roomColor[index]);
+      interior.guestRoom(mid-PX,side,bedX-PX,roomColor[index],index,furnished?artGeometry('TendaCamera'):null);
       box(2.05,.34,1.37,goldTrim,bedX,.17,bedZ,palace);
       box(2.05,.19,1.35,saltWhite,bedX,.438,bedZ,palace);
-      box(1.40,.11,1.34,lam(roomColor[index]),bedX-.30,.58,bedZ,palace);
+      const quilt=box(1.40,.11,1.34,lam(roomColor[index]),bedX-.30,.58,bedZ,palace);
       const pillow=mesh(new THREE.SphereGeometry(1,12,7),saltWhite,bedX+.71,.62,bedZ,palace);
       pillow.scale.set(.29,.146,.59);pillow.rotation.z=.21;
-      box(.11,1.12,1.42,courtStone,bedX+1.06,.56,bedZ,palace);
+      const headboard=box(.11,1.12,1.42,courtStone,bedX+1.06,.56,bedZ,palace);
+      if(furnished){
+        textile(quilt,'Piumone',index);
+        textile(headboard,'Testata',index);
+        quilt.position.set(bedX,0,bedZ);
+        headboard.position.set(bedX,0,bedZ);
+        pillow.geometry=artGeometry('CuscinoSeta');
+        pillow.material=cream;
+        pillow.scale.setScalar(1);
+        pillow.position.y=.69;
+      }
       solid(bedX,bedZ,2.08,1.39);
       box(.48,.62,.56,courtStone,bedX+.69,.31,bedZ-side*.99,palace);
+      if(index===0){
+        // Capitolo 5. La pietra sul comodino è solo decorativa.
+        const blueStone=new THREE.MeshStandardMaterial({color:0x249df9,emissive:0x0075ff,flatShading:true});
+        const stone=mesh(new THREE.IcosahedronGeometry(.098,0),blueStone,bedX+.519,.7,bedZ-side*1.107,palace);
+        stone.scale.set(1.07,.81,.94);
+        animated.push(t=>{
+          if(gL.visible)blueStone.emissiveIntensity=.68+.48*Math.pow(.5+.5*Math.sin(t*4.8),4);
+        });
+      }
       const starPoints=[];
       for(let j=0;j<90;j++)starPoints.push(a+.20+(j*67%193)/193*(b-a-.39),3.72,roomZ-2.05+(j*101%181)/181*4.1);
       const starDots=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(starPoints,3)),

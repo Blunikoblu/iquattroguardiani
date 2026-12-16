@@ -2,7 +2,7 @@
 // così le animazioni (camminata, saluto, festa, risata, incontro, attesa) valgono per tutti.
 // Guardano verso -Z, come la camera con yaw = 0.
 import * as THREE from 'three';
-import { artGeometry, assignArt, attachArtCloth, replaceArt } from './marechiaro.js?v=202612161029';
+import { artGeometry, assignArt, attachArtCloth, replaceArt } from './marechiaro.js?v=202612161345';
 
 const cache = new Map();
 const G = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
