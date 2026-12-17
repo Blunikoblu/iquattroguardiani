@@ -2599,7 +2599,9 @@ export function buildWorld(scene, data, hooks) {
     flatShading: true, roughness: 0.33, clearcoat: 0.55,
     emissive: 0x332448, emissiveIntensity: 0.6
   });
+  const quartzSounds=[];
   function addQuartzClusters(name, centers, palette) {
+    quartzSounds.push(...centers);
     const shards = new THREE.InstancedMesh(quartzGeometry, quartzMaterial, centers.length * 7);
     const shard = new THREE.Object3D();
     centers.forEach(([x, z, size], cluster) => {
@@ -3255,7 +3257,7 @@ export function buildWorld(scene, data, hooks) {
     transparent:true,depthWrite:false,side:THREE.DoubleSide});
   streamMat.forceSinglePass=true;
   const sprayMat=new THREE.SpriteMaterial({map:haloTex,transparent:true,depthWrite:false});
-  const sprays=[];
+  const sprays=[], fallSounds=[];
   function waterfall(parent,r,angle,width,drop,depth,phase){
     const pos=[],uv=[],rgba=[],faces=[];
     // La distanza cresce col quadrato del tempo. I filamenti accelerano e si disperdono.
@@ -3280,6 +3282,9 @@ export function buildWorld(scene, data, hooks) {
       geo.setAttribute(name,new THREE.Float32BufferAttribute(data,size));
     const fall=mesh(geo,streamMat,0,0,0,parent);
     fall.rotation.y=-angle;
+    const lip=r*1.03;
+    fallSounds.push({x:parent.position.x+lip*Math.cos(angle),
+      z:parent.position.z+lip*Math.sin(angle),range:23+width*4});
     fall.userData.noShadow=true;
     const spray=new THREE.Sprite(sprayMat);
     spray.position.set(r*1.14+width*.62,-depth-drop*.55,0);
@@ -4304,6 +4309,24 @@ export function buildWorld(scene, data, hooks) {
     if(gL.visible)interior.decor.visible=!ctx?.me || (ctx.me.x>hallStart-(palaceOpened?18:2)
       && ctx.me.x<rearX+4 && Math.abs(ctx.me.z-GZ)<16);
   });
+  // La direzione positiva corrisponde alla destra della camera.
+  function soundscape(p,yaw,zone) {
+    const rightX=Math.cos(yaw), rightZ=-Math.sin(yaw);
+    const mix={indoor:inPalace(p.x,p.z),exposed:zone==='ponte'||zone==='belvedere',
+      night,falls:0,fallsPan:0,birds:0,birdsPan:0,crystals:0,crystalsPan:0};
+    function listen(key,x,z,range,power=1) {
+      const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+      const level=power*(1-THREE.MathUtils.smoothstep(d,1,range));
+      if(level<=mix[key])return;
+      mix[key]=level;
+      mix[key+'Pan']=.78*(dx*rightX+dz*rightZ)/Math.max(2,d);
+    }
+    for(const f of fallSounds)listen('falls',f.x,f.z,f.range);
+    for(const {g} of kites)listen('birds',g.position.x,g.position.z,23);
+    for(const [x,z] of quartzSounds)listen('crystals',x,z,8,.68);
+    listen('crystals',treeX,treeZ,12);
+    return mix;
+  }
   function inPalace(x,z){return x>hallStart && x<rearX && Math.abs(z-GZ)<hallHalf;}
 
   // --- il Giardino dell'Equilibrio: un'arena a cielo aperto, divisa in quattro ---
@@ -4839,6 +4862,7 @@ export function buildWorld(scene, data, hooks) {
     footRing, setRegion, fogFor, bookPanel, signupPanel,
     revealGardenCrossing, callGardenBirds,
     setLocalTide(state) { localTide = state; },
+    soundscape,
     get night() { return night; },
     groupOf(region) { return region === 'M' ? gM : region === 'G' ? gG : gL; },
     update(t, dt, ctx) { for (const f of animated) f(t, dt, ctx); },

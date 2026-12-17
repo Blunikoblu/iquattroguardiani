@@ -29,12 +29,13 @@ function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0) {
 }
 
 // Ambiente: mare e fiume, uccelli nella foresta, silenzio nel tunnel e campanelli nella piazza.
-let water = null, waterFilter = null, ambT = 0;
+let noiseBuffer = null, water = null, waterFilter = null, ambT = 0;
 function ensureWater() {
   if (water || !ensure()) return;
   const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+  noiseBuffer = buf;
   waterFilter = ctx.createBiquadFilter(); waterFilter.type = 'bandpass'; waterFilter.frequency.value = 1400; waterFilter.Q.value = 0.6;
   water = ctx.createGain(); water.gain.value = 0;
   src.connect(waterFilter).connect(water).connect(master); src.start();
@@ -80,6 +81,108 @@ function musicTick(region, night) {
   }
 }
 
+// Luminos usa lo stesso campione di rumore del mare, letto a velocità diverse.
+// I nodi continui esistono solo durante la visita.
+let realm = null;
+function startRealm(now) {
+  const bus = ctx.createGain();
+  bus.gain.value = 0;
+  bus.connect(master);
+  bus.gain.setTargetAtTime(1, now, .36);
+  function stereo() {
+    const node = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    node.connect(bus);
+    return node;
+  }
+  const sources = [];
+  function layer(out, rate, type, hz, q) {
+    const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), level = ctx.createGain();
+    src.buffer = noiseBuffer;
+    src.playbackRate.value = rate;
+    src.loop = true;
+    filter.type = type;
+    filter.frequency.value = hz;
+    filter.Q.value = q;
+    level.gain.value = 0;
+    src.connect(filter).connect(level).connect(out);
+    src.start(now, Math.random()*1.8);
+    sources.push(src);
+    return { level: level.gain, hz: filter.frequency };
+  }
+  const breeze = stereo(), spray = stereo();
+  return { bus, sources, breeze, spray, birds: stereo(), glass: stereo(),
+    air: layer(breeze,.713,'lowpass',390,.82),
+    rush: layer(spray,.887,'bandpass',540,.6),
+    foam: layer(spray,.979,'bandpass',2700,.78),
+    call: now+1.15, ring: now+2.55, phrase: 0 };
+}
+function leaveRealm() {
+  if (!realm) return;
+  const now = ctx.currentTime;
+  realm.bus.gain.setTargetAtTime(0,now,.14);
+  for (const src of realm.sources) src.stop(now+1);
+  realm = null;
+}
+
+// L'inviluppo e le variazioni di intonazione seguono l'orologio audio.
+function voice(out,t,dur,hz,vol,attack,curve) {
+  const osc=ctx.createOscillator(), amp=ctx.createGain();
+  osc.frequency.value=hz;
+  if(curve) osc.frequency.setValueCurveAtTime(curve,t,dur);
+  amp.gain.setValueAtTime(0,t);
+  amp.gain.linearRampToValueAtTime(vol,t+attack);
+  amp.gain.exponentialRampToValueAtTime(.00001,t+dur);
+  osc.connect(amp).connect(out);
+  osc.start(t);
+  osc.stop(t+dur+.01);
+}
+function birdsong(out,now,volume) {
+  const f=1680+Math.random()*580;
+  const answer=Math.random()<.5;
+  const notes=answer ? [[0,.23,1,.82,1.22],[.2,.19,1.11,1.27,.91]] :
+    [[0,.19,.82,1.16,1.03],[.18,.16,1,1.3,1.12],[.36,.29,1.15,1.33,.79]];
+  for(const [delay,dur,a,b,c] of notes){
+    const curve=new Float32Array(32);
+    for(let i=0;i<curve.length;i++){
+      const u=i/31;
+      curve[i]=f*(a*(1-u)**2+2*b*u*(1-u)+c*u*u+.018*Math.sin(29*u));
+    }
+    voice(out,now+delay,dur,f,volume*(.8+Math.random()*.2),dur*.27,curve);
+  }
+}
+function luminosSound(s,t,now) {
+  if(!s){ leaveRealm(); return; }
+  const r=realm ??= startRealm(now);
+  const gust=.5+.3*Math.sin(.57*t)+.2*Math.sin(1.13*t+.8);
+  const outside=s.indoor ? .09 : 1;
+  const wind=outside*(s.exposed ? 1.28 : .84);
+  const waterLevel=outside*s.falls;
+  r.air.hz.setTargetAtTime(280+410*gust,now,.65);
+  r.air.level.setTargetAtTime((.052+.059*gust)*wind,now,.52);
+  r.breeze.pan?.setTargetAtTime(.36*Math.sin(t*.32),now,.7);
+  r.spray.pan?.setTargetAtTime(s.fallsPan,now,.29);
+  r.rush.level.setTargetAtTime(.123*waterLevel,now,.42);
+  r.foam.level.setTargetAtTime(.044*waterLevel**1.5*(1+.11*Math.sin(2.2*t)),now,.32);
+  r.foam.hz.setTargetAtTime(1300+2350*waterLevel,now,.45);
+  if(s.indoor)return;
+  if(now>=r.call && s.birds>.07 && s.night<.78){
+    r.birds.pan?.setTargetAtTime(s.birdsPan,now,.032);
+    birdsong(r.birds,now+.05,.018*s.birds*(1-s.night));
+    r.call=now+3.4+Math.random()*5+6*s.night;
+  }
+  if(now>=r.ring && s.crystals>.12){
+    r.glass.pan?.setTargetAtTime(s.crystalsPan,now,.04);
+    // Fa lidio, come la musica del regno. Armonici leggermente inarmonici.
+    const f=mtof([77,84,81,88,83,84][r.phrase++%6]);
+    const v=.033*s.crystals*(.77+.34*s.night);
+    voice(r.glass,now+.04,4.35,f,v,.023);
+    voice(r.glass,now+.04,2.05,f*2.013,v*.34,.009);
+    voice(r.glass,now+.05,.7,f*3.47,v*.13,.006);
+    voice(r.glass,now+.32,3.05,f*1.5,v*.28,.032);
+    r.ring=now+4.4+Math.random()*3.8;
+  }
+}
+
 export const audio = {
   // chiamato ~4 volte al secondo: suoni d'ambiente secondo il luogo (molto discreti)
   // state: { area, acqua, mare (0..1, quanto si sente il mare), t }
@@ -87,6 +190,7 @@ export const audio = {
     if (!enabled || !ctx) return;
     ensureWater();
     const a = state.area, now = ctx.currentTime;
+    luminosSound(state.luminos,state.t,now);
     // mare e fiume: rumore filtrato che "respira" come le onde
     // il mare respira; nella Selva il vento sussurra senza sosta; alla Risacca l'acqua corre
     const mare = state.mare ?? (a === 'molo' ? 1 : 0);
@@ -119,6 +223,7 @@ export const audio = {
   get enabled() { return enabled; },
   toggle() {
     enabled = !enabled;
+    if (!enabled) leaveRealm();
     try { localStorage.setItem('lu_audio', enabled ? 'on' : 'off'); } catch (e) {}
     if (ensure()) master.gain.setTargetAtTime(enabled ? 0.5 : 0, ctx.currentTime, 0.05);
     return enabled;
