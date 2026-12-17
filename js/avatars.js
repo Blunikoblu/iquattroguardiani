@@ -108,7 +108,7 @@ function face(r, o, s) {
       hollow.scale.set(0.55, 1.1, 0.44);
     }
   }
-  r.eyes = [];
+  r.eyes = []; r.browParts = [];
   for (const sx of [-1, 1]) {
     const eg = new THREE.Group();
     eg.position.set(sx * (sculpt ? .066 * sculptScale * faceWidth : .072 * s), sculpt ? .010 * sculptScale : .012 * s,
@@ -126,8 +126,9 @@ function face(r, o, s) {
         new THREE.Vector3(-.028, -.005, .006), new THREE.Vector3(-.014, .004, -.003),
         new THREE.Vector3(.006, .006, -.004), new THREE.Vector3(.027, -.003, .005)
       ]), 8, .0042, 5, false));
-      part(curve, brow, sx * .069 * sculptScale * faceWidth, .046 * sculptScale, -.143 * sculptScale, H)
-        .scale.set(sx * sculptScale, sculptScale, sculptScale);
+      const eyebrow=part(curve, brow, sx * .069 * sculptScale * faceWidth, .046 * sculptScale, -.143 * sculptScale, H);
+      eyebrow.scale.set(sx * sculptScale, sculptScale, sculptScale);
+      eyebrow.restY=eyebrow.position.y; r.browParts.push(eyebrow);
     } else {
       const b = part(cap(0.007 * s, 0.055 * s), brow, sx * 0.075 * s, 0.048 * s, -0.174 * s, H);
       b.rotation.z = Math.PI / 2 - sx * 0.12;
@@ -240,7 +241,7 @@ function adult(r, o) {
       geometry.computeVertexNormals();
       return geometry;
     });
-    part(apronPanel,apron,0,.146,-.174,r.body);
+    r.apron=part(apronPanel,apron,0,.146,-.174,r.body);
     part(box(.345,.038,.036),std(o.apron),0,.19,-.177,r.body);
     if(o.robe)part(box(.17,.13,.028),apron,.057,.086,-.175,r.body);
   }
@@ -258,7 +259,7 @@ function adult(r, o) {
       }
       geo.computeVertexNormals();return geo;
     });
-    part(dress,cloth,0,-.36,0,r.body);
+    r.skirt=part(dress,cloth,0,-.36,0,r.body);
     part(box(.28,.067,.033),std(shade(o.cloth,.66)),0,-.688,-.221,r.body);
   }
   r.headY = 0.76;
@@ -536,6 +537,150 @@ function walkingFoot(phase, gait, run, stride, sole) {
   return { forward, lift, pitch };
 }
 
+// Le forme sono condivise, i pesi di animazione appartengono al singolo avatar.
+const poseCache = new WeakMap();
+const shirtShapes = new WeakMap();
+function poseShape(mesh, name, deform) {
+  const geo = mesh.geometry;
+  let slots = poseCache.get(geo);
+  if (!slots) { slots = new Map(); poseCache.set(geo, slots); }
+  if (!slots.has(name)) {
+    const targets = geo.morphAttributes.position ??= [];
+    const p = geo.attributes.position.clone();
+    p.name = name;
+    for (let i=0; i<p.count; i++) deform(p,i,p.getX(i),p.getY(i),p.getZ(i));
+    slots.set(name, targets.push(p)-1);
+  }
+  mesh.updateMorphTargets();
+  const slot = slots.get(name);
+  return value => { mesh.morphTargetInfluences[slot] = value; };
+}
+
+function prepareMotion(a,r) {
+  const smooth = THREE.MathUtils.smoothstep;
+  const royal = a.kind==='alithea' || a.kind==='aldor';
+  const face = a.head.children.find(o=>o.isMesh && o.visible);
+  const adult = face?.geometry===artGeometry('VoltoAdulto');
+  const wide = royal || adult, fisherman = a.kind==='tonino';
+  if (face?.geometry.attributes.color) {
+    // Deformazione continua fra sorriso e guance, sotto il bordo degli occhiali.
+    const width = wide ? .057 : fisherman ? .048 : .035;
+    const lip = wide ? -.087 : fisherman ? -.065 : -.079;
+    a.smile = poseShape(face,'Sorriso',(p,i,x,y,z)=>{
+      const u=Math.abs(x)/width;
+      const weight=smooth(-z,wide ? .092:.062,wide ? .13:.09) *
+        (1-smooth(Math.abs(y-lip),.012,.037)) * (1-smooth(u,1.08,1.87));
+      if(!weight)return;
+      const lift=(.009*smooth(u,.12,1)-.002)*weight;
+      p.setXYZ(i,x*(1+.105*weight),y+lift,z-.003*weight);
+    });
+    if(!adult) a.brows = poseShape(face,'Espressione',(p,i,x,y,z)=>{
+      const side=Math.abs(x);
+      const w=smooth(y,wide ? .026:.044,wide ? .046:.055)*(1-smooth(y,.071,.089))*
+        smooth(-z,.075,.097)*(1-smooth(side,wide ? .092:.066,wide ? .112:.084));
+      p.setY(i,y+w*(.011-.006*side/.08+(x>0 ? .002:0)));
+    });
+  }
+  if(adult) a.browParts=r.browParts;
+  for(const eye of a.eyes) {
+    const globe=eye.children.find(o=>o.isMesh && o.visible);
+    if(!globe?.geometry.attributes.color){
+      if(globe){
+        const openMaterial=globe.material, lash=eye.children[2].material;
+        eye.closeLid=amount=>{
+          eye.scale.y=1-.93*amount;
+          globe.material=amount>.84?lash:openMaterial;
+          for(const detail of eye.children)if(detail!==globe)detail.visible=amount<=.84;
+        };
+      }
+      continue;
+    }
+    const radius=wide ? .034:fisherman ? .024:.029;
+    eye.closeLid=poseShape(globe,'Palpebra',(p,i,x,y,z)=>{
+      const u=x/radius;
+      p.setXYZ(i,x,.005*u*u-.006+y*.065,z*.58-.004);
+    });
+    const geo=globe.geometry;
+    if(!geo.morphAttributes.color){
+      const tint=geo.attributes.color.clone();
+      for(let i=0;i<tint.count;i++)tint.setXYZ(i,.082,.038,.026);
+      geo.morphAttributes.color=[tint];
+    }
+  }
+  const garment=a.body.children.find(o=>o.isMesh && o.visible && o!==r.neck);
+  if(garment?.geometry.attributes.color){
+    a.hem=poseShape(garment,'Orlo',(p,i,x,y,z)=>{
+      const w=royal?smooth(-y,.06,.71):1-smooth(y,.035,.23);
+      p.setXYZ(i,x+w*(royal ? .044:.011),y+w*.005*Math.sin(x*23),z+w*.013*Math.cos(x*15));
+    });
+  }
+  if(garment && !a.hem && !r.apron?.visible) {
+    // Il busto di base condivide la forma con altre parti. Isola solo la maglia.
+    const source=garment.geometry;
+    if(!shirtShapes.has(source))shirtShapes.set(source,source.clone());
+    garment.geometry=shirtShapes.get(source);
+    a.hem=poseShape(garment,'Maglia',(p,i,x,y,z)=>{
+      const free=1-smooth(y,-.2,0);
+      p.setXYZ(i,x+.009*free,y,z+.008*free*Math.sin(x*20));
+    });
+  }
+  if(r.apron?.visible) {
+    a.apronMotion=poseShape(r.apron,'Grembiule',(p,i,x,y,z)=>{
+      const free=1-smooth(y,-.215,.024);
+      p.setXYZ(i,x+.019*free,y,z+.016*free*Math.sin(x*17));
+    });
+  }
+  a.baseHeadY=a.head.position.y;
+  for(const {upper} of a.arms)upper.restY=upper.position.y;
+  a.blinkIn=.75+a.seed%3.8;
+  a.blinkAge=-1;
+  a.blinkCount=0;
+  a.breathPhase=a.seed;
+  a.fabric=0;
+}
+
+function expression(a,dt,time,breath,sw,run,seated) {
+  const smooth=THREE.MathUtils.smoothstep;
+  const gesture=a.anim;
+  const strength=gesture?Math.sin(Math.PI*gesture.t/gesture.dur):0;
+  const laugh=gesture?.name==='laugh'?strength:0;
+  const talk=a.bubble ? .5+.5*Math.sin(a.bubble.t*17) : 0;
+  const joy=Math.min(1,.12+.07*Math.sin(time*1.1+a.seed)+strength*.57+laugh*.42+talk*.17);
+  a.smile?.(joy);
+  const lift=.15*Math.sin(time*1.29+a.seed)+.78*strength+.15*talk-.23*a.gait*run;
+  a.brows?.(lift);
+  if(a.browParts)for(const b of a.browParts)b.position.y=b.restY+.008*lift;
+  if(a.blinkAge<0){
+    a.blinkIn-=dt;
+    if(a.blinkIn<=0)a.blinkAge=0;
+  }
+  let blink=0;
+  if(a.blinkAge>=0){
+    const t=a.blinkAge+=dt;
+    blink=smooth(t,0,.074)*(1-smooth(t,.103,.238));
+    if(t>=.238){
+      a.blinkAge=-1;
+      const n=++a.blinkCount;
+      a.blinkIn=(n+Math.floor(a.seed))%7===0 ? .14:3.58+1.33*Math.sin(n*2.39+a.seed)-.4*run;
+    }
+  }
+  for(const eye of a.eyes){
+    const close=Math.max(blink,laugh*(.18+.07*Math.sin(time*15)));
+    if(eye.closeLid)eye.closeLid(close);
+    else eye.scale.y=1-.93*close;
+  }
+  const rise=breath*(.006+.002*run)+.005*laugh*Math.sin(time*15);
+  a.body.scale.z=1+breath*.017;
+  a.body.scale.y=1+rise;
+  a.head.position.y=a.baseHeadY+.4*rise;
+  for(const {upper} of a.arms)upper.position.y=upper.restY+rise;
+  const wind=.16*Math.sin(time*1.7+a.seed);
+  a.fabric+=((seated?0:sw*(.77+.35*run)+wind)-a.fabric)*(1-Math.exp(-dt*8));
+  a.hem?.(a.fabric);
+  a.apronMotion?.(a.fabric);
+  if(a.skirt)a.skirt.rotation.z=.047*a.fabric;
+}
+
 export class Avatar {
   constructor(kind, color, nick, opts = {}) {
     this.kind = BUILDERS[kind] ? kind : 'marco'; this.color = color;
@@ -554,6 +699,8 @@ export class Avatar {
     if (nick != null) { this.label = makeLabel(nick, color); this.label.position.y = this.topY; this.g.add(this.label); }
     this.walk = 0; this.gait = 0; this.emote = null; this.bubble = null; this.anim = null; this.seated = false;
     this.lookT = 0; this.lookYaw = 0; this.seed = Math.random() * 100;
+    this.skirt=r.skirt?.visible?r.skirt:null;
+    prepareMotion(this,r);
   }
   setNick(nick) {
     if (this.label) { this.g.remove(this.label); this.label.material.map.dispose(); this.label.material.dispose(); }
@@ -594,8 +741,9 @@ export class Avatar {
     this.gait += ((moving ? 1 : 0) - this.gait) * k;
     if (moving) this.walk = (this.walk + dt * speed / stride * Math.PI * 2) % (Math.PI * 2);
     const sw = Math.cos(this.walk) * this.gait;
-    const breath = Math.sin(time * 2 + this.seed);
-    let hipOffset = seated ? (this.seated === 'repair' ? -0.27 : -0.23) : -this.gait * (0.025 + 0.025 * run) + breath * 0.006;
+    this.breathPhase += dt*(1.59+.14*Math.sin(this.seed)+this.gait*(.61+.84*run));
+    const breath = Math.sin(this.breathPhase)+.09*Math.sin(this.breathPhase*2);
+    let hipOffset = seated ? (this.seated === 'repair' ? -0.27 : -0.23) : -this.gait * (0.025 + 0.025 * run) + breath * 0.0015;
     let lean = this.gait * (0.045 + 0.15 * run);
     let tilt = sw * 0.025, twist = sw * 0.065, headPitch = -lean * 0.45, headTilt = -tilt * 0.55;
     const arms = [-sw * (0.26 + run * 0.22), sw * (0.26 + run * 0.22)];
@@ -690,9 +838,7 @@ export class Avatar {
       this.tail.rotation.y += (sw * 0.26 + breath * 0.055 - this.tail.rotation.y) * k;
       this.tail.rotation.x += (-this.gait * 0.12 + (airborne ? 0.16 : 0) - this.tail.rotation.x) * k;
     }
-    const blinkPhase = (time + this.seed) % 4.1;
-    const blink = blinkPhase < 0.15 ? Math.sin(blinkPhase / 0.15 * Math.PI) : 0;
-    for (const e of this.eyes) e.scale.y = 1 - blink * 0.86;
+    expression(this,dt,time,breath,sw,run,seated);
     if (this.stone) this.stone.scale.setScalar(1 + Math.sin(time * 2.4 + this.seed) * 0.14);
 
     if (this.emote) {
