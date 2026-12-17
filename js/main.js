@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { createFX } from './fx.js?v=202612151133';
 import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612151133';
 import { h } from './util.js?v=202612151133';
-import { audio } from './audio.js?v=202612171846';
+import { audio } from './audio.js?v=202612171905';
 import { Avatar, previewRenderer } from './avatars.js?v=202612170901';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612171846';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=202612171905';
 import { createDiario } from './diario.js?v=202612151133';
 import { createPowers } from './powers.js?v=202612151133';
-import { createAttivita } from './attivita.js?v=202612171846';
+import { createAttivita } from './attivita.js?v=202612171905';
 import { createLuoghi } from './luoghi.js?v=202612151133';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
@@ -717,7 +717,9 @@ function tick(dt, time, frameTime = dt) {
     const amb = porto ? 'molo' : tunnel ? 'tunnel' : caverna ? 'caverne' : zona === 'selva' || zona === 'monte' || zona === 'risacca' ? zona : 'piazza';
     const mare = porto ? 1 : tunnel ? THREE.MathUtils.smoothstep(p.z, 7.5, 17.5) : 0;
     const luminos = reg==='L' && (entered || cinema) ? world.soundscape(p,camera.rotation.y,zona) : null;
-    audio.ambient(0.25, { area: reg==='L' ? 'luminos' : amb, luminos, acqua: 0, mare, t: time });
+    const harbor = reg==='M' && (entered || cinema) ? world.harbor(p,camera.rotation.y) : null;
+    const area = reg==='M' ? 'marechiaro' : reg==='L' ? 'luminos' : amb;
+    audio.ambient(0.25, { area, harbor, luminos, acqua: 0, mare: reg==='M' ? 0 : mare, t: time });
     if (entered || cinema) audio.music(porto ? 'marechiaro' : tunnel ? null : caverna ? 'grotta' : 'luminos', world.night);
   }
 

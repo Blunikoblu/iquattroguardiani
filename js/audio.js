@@ -81,10 +81,10 @@ function musicTick(region, night) {
   }
 }
 
-// Luminos usa lo stesso campione di rumore del mare, letto a velocità diverse.
+// Marechiaro e Luminos riutilizzano il rumore del mare a velocità diverse.
 // I nodi continui esistono solo durante la visita.
 let realm = null;
-function startRealm(now) {
+function startRealm(now,coast) {
   const bus = ctx.createGain();
   bus.gain.value = 0;
   bus.connect(master);
@@ -110,7 +110,9 @@ function startRealm(now) {
     return { level: level.gain, hz: filter.frequency };
   }
   const breeze = stereo(), spray = stereo();
-  return { bus, sources, breeze, spray, birds: stereo(), glass: stereo(),
+  const extras=coast ? {wood:stereo(),fire:stereo(),tower:stereo(),
+    dock:now+2.7,cups:now+1.6,bell:now+5.8} : {};
+  return { ...extras, coast, bus, sources, breeze, spray, birds: stereo(), glass: stereo(),
     air: layer(breeze,.713,'lowpass',390,.82),
     rush: layer(spray,.887,'bandpass',540,.6),
     foam: layer(spray,.979,'bandpass',2700,.78),
@@ -150,9 +152,89 @@ function birdsong(out,now,volume) {
     voice(out,now+delay,dur,f,volume*(.8+Math.random()*.2),dur*.27,curve);
   }
 }
-function luminosSound(s,t,now) {
+// Il richiamo ha una salita breve, una nota sostenuta e una coda discendente.
+function gullCry(out,t,level) {
+  const pitch=680+Math.random()*165;
+  const count=Math.random()<.54?2:1;
+  for(let n=0;n<count;n++){
+    const length=n ? .38 : .63, start=t+n*.71;
+    for(const [harmonic,gain] of [[1,.66],[2,1],[3,.31],[4,.11]]){
+      const shape=new Float32Array(64);
+      for(let i=0;i<shape.length;i++){
+        const u=i/63;
+        const bend=.8+.36*Math.min(1,u*7)-.56*u*u+.018*Math.sin(36*u)+.022*(Math.random()-.5);
+        shape[i]=pitch*(1-.12*n)*harmonic*bend;
+      }
+      voice(out,start,length,pitch,level*gain*(1-.32*n),length*.33,shape);
+    }
+  }
+}
+
+function crackle(out,t,volume,hz,duration) {
+  const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),amp=ctx.createGain();
+  src.buffer=noiseBuffer;
+  filter.type='bandpass'; filter.frequency.value=hz; filter.Q.value=1.3;
+  amp.gain.setValueAtTime(0,t);
+  amp.gain.linearRampToValueAtTime(volume,t+.003);
+  amp.gain.exponentialRampToValueAtTime(.00001,t+duration);
+  src.connect(filter).connect(amp).connect(out);
+  src.start(t,Math.random());src.stop(t+duration);
+}
+
+function harborSound(r,s,t,now) {
+  // La risacca e la schiuma arrivano sfasate, con onde di ampiezza diversa.
+  const phase=1.12*t+.51*Math.sin(t*.38);
+  const swell=(.5+.5*Math.sin(phase))**2;
+  const wash=(.5+.5*Math.sin(phase-.85))**3;
+  const tide=s.sea*(.86+.14*Math.sin(.53*t));
+  r.breeze.pan?.setTargetAtTime(s.seaPan*.45,now,.55);
+  r.spray.pan?.setTargetAtTime(s.seaPan+.13*Math.sin(.7*t),now,.46);
+  r.air.hz.setTargetAtTime(240+260*swell,now,.48);
+  r.air.level.setTargetAtTime(.013+tide*(.043+.083*swell),now,.38);
+  r.rush.hz.setTargetAtTime(350+550*swell,now,.27);
+  r.rush.level.setTargetAtTime(tide*(.022+.059*swell),now,.39);
+  r.foam.hz.setTargetAtTime(1200+2050*wash,now,.32);
+  r.foam.level.setTargetAtTime(tide*(.007+.030*wash),now,.41);
+  if(now>=r.call && s.gull>.15 && wash<.42){
+    r.birds.pan?.setTargetAtTime(s.gullPan,now,.045);
+    gullCry(r.birds,now+.08,.024*s.gull);
+    r.call=now+4.4+Math.random()*5.5;
+  }
+  if(now>=r.dock && s.boat>.12){
+    r.wood.pan?.setTargetAtTime(s.boatPan,now,.04);
+    const f=235+Math.random()*60;
+    voice(r.wood,now+.06,.57,f,.021*s.boat,.118,new Float32Array([f,f*.91,f*1.04,f*1.21,f*1.17,f*1.27,f*.96]));
+    crackle(r.wood,now+.48,.05*s.boat,325,.19);
+    r.dock=now+4+Math.random()*6;
+  }
+  if(now>=r.cups && s.cafe>.12){
+    r.glass.pan?.setTargetAtTime(s.cafePan,now,.04);
+    for(const delay of [.04,.18+Math.random()*.15]){
+      const f=1250+Math.random()*410;
+      crackle(r.glass,now+delay,.029*s.cafe,1900,.05);
+      voice(r.glass,now+delay,.31,f,.014*s.cafe,.004);
+      voice(r.glass,now+delay,.18,f*1.59,.004*s.cafe,.003);
+    }
+    r.cups=now+4.6+Math.random()*5;
+  }
+  if(s.oven>.1 && Math.random()<.51){
+    r.fire.pan?.setTargetAtTime(s.ovenPan,now,.03);
+    crackle(r.fire,now+Math.random()*.245,s.oven*(.016+Math.random()*.046),700+Math.random()*2400,.065+Math.random()*.15);
+  }
+  if(now>=r.bell && s.church>.59){
+    r.tower.pan?.setTargetAtTime(s.churchPan,now,.045);
+    // Campana in re, accordata alla musica del borgo.
+    for(const [ratio,gain,decay] of [[.5,.42,4.6],[1,1,5.4],[1.19,.23,3.8],[1.5,.31,3],[2.01,.36,2.1],[2.74,.19,1.3]])
+      voice(r.tower,now+.08,decay,587.33*ratio,.028*gain*s.church,.011);
+    r.bell=now+36+Math.random()*32;
+  }
+}
+
+function landscapeSound(s,coast,t,now) {
+  if(realm && realm.coast!==coast)leaveRealm();
   if(!s){ leaveRealm(); return; }
-  const r=realm ??= startRealm(now);
+  const r=realm ??= startRealm(now,coast);
+  if(coast)return harborSound(r,s,t,now);
   const gust=.5+.3*Math.sin(.57*t)+.2*Math.sin(1.13*t+.8);
   const outside=s.indoor ? .09 : 1;
   const wind=outside*(s.exposed ? 1.28 : .84);
@@ -190,7 +272,7 @@ export const audio = {
     if (!enabled || !ctx) return;
     ensureWater();
     const a = state.area, now = ctx.currentTime;
-    luminosSound(state.luminos,state.t,now);
+    landscapeSound(state.harbor || state.luminos,!!state.harbor,state.t,now);
     // mare e fiume: rumore filtrato che "respira" come le onde
     // il mare respira; nella Selva il vento sussurra senza sosta; alla Risacca l'acqua corre
     const mare = state.mare ?? (a === 'molo' ? 1 : 0);

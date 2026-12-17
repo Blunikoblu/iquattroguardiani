@@ -1225,6 +1225,28 @@ export function buildWorld(scene, data, hooks) {
   function flapGull(bird,phase,effort){
     bird.userData.wings.forEach((wing,i)=>{wing.rotation.z=(i?1:-1)*(.13+Math.sin(phase)*effort);});
   }
+  function harbor(p,yaw) {
+    const rightX=Math.cos(yaw),rightZ=-Math.sin(yaw);
+    const smooth=THREE.MathUtils.smoothstep;
+    const inside=p.x>-12 && p.x< -5 && p.z>19.65 && p.z<24.65;
+    const open=inside ? .19 : 1;
+    const mix={sea:open*(1-.96*smooth(p.z,8,43)),seaPan:-rightZ*.62,
+      gull:0,gullPan:0,boat:0,boatPan:0,cafe:0,cafePan:0,oven:0,ovenPan:0,church:0,churchPan:0};
+    function hear(key,x,z,range,power=1,height=0){
+      const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz,height);
+      const volume=power*(1-smooth(d,1.5,range));
+      if(volume<=mix[key])return;
+      mix[key]=volume;
+      mix[key+'Pan']=.8*(dx*rightX+dz*rightZ)/Math.max(1.5,d);
+    }
+    for(const {b} of gulls)hear('gull',b.position.x,b.position.z,35,open,b.position.y-1.5);
+    hear('boat',2.4,4.6,14,open);
+    hear('cafe',-11,16.2,11,inside ? .48 : 1);
+    hear('cafe',-3.6,17.4,11,inside ? .48 : 1);
+    hear('oven',-10.5,23.78,8,inside?1:.25);
+    hear('church',-17,46.5,45,open,9);
+    return mix;
+  }
   const gulls=[];
 
   for(let i=0;i<7;i++) gulls.push({b:createGull(gM,true),r:8+i*1.8,s:i*2.399,y:i<2 ? 3.2+i*.85 : 6.5+i*1.1,v:.18+i%3*.045,cx:i%2?7:-13,cz:-6-i%4*3});
@@ -4862,7 +4884,7 @@ export function buildWorld(scene, data, hooks) {
     footRing, setRegion, fogFor, bookPanel, signupPanel,
     revealGardenCrossing, callGardenBirds,
     setLocalTide(state) { localTide = state; },
-    soundscape,
+    harbor, soundscape,
     get night() { return night; },
     groupOf(region) { return region === 'M' ? gM : region === 'G' ? gG : gL; },
     update(t, dt, ctx) { for (const f of animated) f(t, dt, ctx); },
