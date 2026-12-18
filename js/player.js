@@ -188,7 +188,7 @@ export function createPlayer(canvas, collider, opts) {
       // gravità: si cade dove non c'è terreno, si atterra sulle piattaforme
       const g = groundAt(pos.x, pos.z), floor = g == null ? -Infinity : g;
       const stepDown = grounded && vy === 0 && y > floor && opts.followGround?.(pos.x, pos.z)
-        && y - floor <= Math.hypot(pos.x - ox, pos.z - oz) * 0.57 + 0.012;
+        && y - floor <= Math.max(opts.stepDrop?.(pos.x,pos.z) ?? 0, Math.hypot(pos.x - ox, pos.z - oz) * 0.57 + 0.012);
       if (stepDown) y = floor;
       if (vy > 0 || y > floor + 0.001) { vy -= 15 * dt; y += vy * dt; grounded = false; if (y <= floor) { y = floor; vy = 0; grounded = true; opts.onLand?.(); } }
       else { y = floor; grounded = true; }

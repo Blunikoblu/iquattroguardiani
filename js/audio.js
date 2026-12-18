@@ -328,6 +328,46 @@ function caveStep(r) {
   }
 }
 
+// Il passaggio a un altro cammino smorza anche le code già programmate.
+let trail=null;
+function trailSound(area,now){
+  if(trail && trail.area!==area){
+    trail.out.gain.setTargetAtTime(0,now,.14);
+    trail=null;
+  }
+  if(!['selva','monte','risacca','solaria'].includes(area))return;
+  if(!trail){
+    const out=ctx.createGain();out.connect(master);
+    trail={area,out,next:now+.55};
+  }
+  if(now<trail.next)return;
+  const pan=ctx.createStereoPanner();
+  pan.pan.value=Math.random()*1.4-.7;pan.connect(trail.out);
+  trail.next=now+4+Math.random()*5;
+  if(area==='selva'){
+    birdsong(pan,now,.009);
+    for(let i=0;i<5;i++)crackle(pan,now+.65+i*.18,.023,3100-i*270,.6);
+  }else if(area==='monte'){
+    const f=72+Math.random()*13;
+    voice(pan,now,4.7,f,.017,.54);
+    for(let i=0;i<3;i++){
+      crackle(pan,now+.43+i*.24,.056/(i+1),530,.42);
+      voice(pan,now+.42+i*.24,1.3,2*f,.01/(i+1),.012);
+    }
+  }else if(area==='risacca'){
+    for(let i=0;i<8;i++){
+      const hz=520+Math.random()*650;
+      voice(pan,now+i*.09,.24,hz,.006,.02,new Float32Array([hz,hz*1.35,hz*1.6]));
+    }
+    trail.next=now+2+Math.random()*3;
+  }else{
+    const f=Math.random()<.5?698.46:1046.5;
+    voice(pan,now,4,f,.011,.035);
+    voice(pan,now+.08,2,f*2.013,.003,.012);
+    for(const delay of [.66,1.01])voice(pan,now+delay,.48,415,.009,.1,new Float32Array([390,448,363]));
+  }
+}
+
 export const audio = {
   // chiamato ~4 volte al secondo: suoni d'ambiente secondo il luogo (molto discreti)
   // state: { area, acqua, mare (0..1, quanto si sente il mare), t }
@@ -336,12 +376,13 @@ export const audio = {
     ensureWater();
     const a = state.area, now = ctx.currentTime;
     caveSound(state.cave,now);
+    trailSound(a,now);
     landscapeSound(state.harbor || state.luminos,!!state.harbor,state.t,now);
     // mare e fiume: rumore filtrato che "respira" come le onde
     // il mare respira; nella Selva il vento sussurra senza sosta; alla Risacca l'acqua corre
     const mare = state.mare ?? (a === 'molo' ? 1 : 0);
     const battigia = (0.035 + 0.03 * Math.max(0, Math.sin(state.t * 0.9))) * mare;
-    const ambiente = a === 'selva' ? 0.045 + 0.035 * Math.max(0, Math.sin(state.t * 0.6) * Math.sin(state.t * 1.7)) : a === 'ponte' || a === 'risacca' ? 0.04 : 0;
+    const ambiente = a === 'selva' ? 0.045 + 0.035 * Math.max(0, Math.sin(state.t * 0.6) * Math.sin(state.t * 1.7)) : a === 'risacca' ? .016+.052*(state.acqua ?? 0) : a === 'ponte' ? 0.04 : 0;
     waterFilter.frequency.setTargetAtTime(a === 'tunnel' ? 300 + 1100 * mare : 1400, now, 0.4);
     const fiume = a === 'fiume' ? 0.07 * state.acqua : 0;
     water.gain.setTargetAtTime(Math.max(battigia, ambiente, fiume), now, 0.5);
@@ -369,7 +410,7 @@ export const audio = {
   get enabled() { return enabled; },
   toggle() {
     enabled = !enabled;
-    if (!enabled) { leaveRealm(); caveSound(null,ctx?.currentTime); }
+    if (!enabled) { leaveRealm(); caveSound(null,ctx?.currentTime); trailSound(null,ctx?.currentTime); }
     try { localStorage.setItem('lu_audio', enabled ? 'on' : 'off'); } catch (e) {}
     if (ensure()) master.gain.setTargetAtTime(enabled ? 0.5 : 0, ctx.currentTime, 0.05);
     return enabled;

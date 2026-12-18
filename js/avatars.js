@@ -168,7 +168,7 @@ function hair(r, o, s) {
 }
 function kid(c, r, o) {
   const s = o.s || 1;
-  const top = std(o.top), sleeve = std(o.sleeve ?? o.top), pants = std(o.pants), skin = std(SKIN), shoe = std(o.shoe ?? 0x6a5040), sole = std(0xeeeae2);
+  const top = std(o.top), sleeve = std(o.sleeve ?? o.top), pants = std(o.pants), skin = std(o.skin ?? SKIN), shoe = std(o.shoe ?? 0x6a5040), sole = std(0xeeeae2);
   r.hip = 0.56 * s;
   // busto (felpa o maglietta), un po' più largo se la felpa è grande
   const bw = o.big ? 1.18 : 1;
@@ -291,6 +291,17 @@ function adult(r, o) {
       row.rotation.x=Math.PI/2;
     }
     part(G('basket-handle',()=>new THREE.TorusGeometry(.177,.018,6,20,Math.PI)),std(0xb78d59),0,.008,0,b);
+    if(o.scarf){
+      const grains=new THREE.InstancedMesh(ico(1,0),std(0xfff9ee),29);
+      const obj=new THREE.Object3D();
+      for(let j=0;j<29;j++){
+        const a=j*2.4,d=.15*Math.sqrt(j/29);
+        obj.position.set(d*Math.cos(a),.067+.04*(1-d/.15),d*Math.sin(a));
+        obj.rotation.set(.3,j,.23);obj.scale.set(.043,.029+j%4*.005,.039);
+        obj.updateMatrix();grains.setMatrixAt(j,obj.matrix);
+      }
+      b.add(grains);
+    }
     part(cyl(0.18, 0.18, 0.04, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1c8).multiplyScalar(1.6) }), 0, 0.03, 0, b);
   }
   r.legs = o.robe ? [] : [-1, 1].map(side => leg(r.g, side * 0.10, r.hip, 0.34, 0.342, 0.072, pants, skin, std(0x3a2e26), std(0x605144), false));
@@ -442,6 +453,17 @@ function finishMarechiaroAvatar(r, profile) {
 }
 
 const BUILDERS = {
+  zeffira(c,r) {
+    kid(c,r,{top:0x47796a,pants:0x284539,hair:0xcfdfdc,brow:0x674538,skin:0x925c40,iris:0xa9eeee,style:'tail',sculpted:true,pack:0x395548});
+    for(let i=0;i<13;i++){
+      const a=i*.45,leaf=part(ico(.058,1),std(i%2?0xa7cec2:0xe6eee4),.214*Math.cos(a),.13+.06*Math.sin(a),.193*Math.sin(a),r.head);
+      leaf.scale.set(.6,1.8,.37);leaf.rotation.z=Math.cos(a)*.64;
+    }
+  },
+  custodeRoccia(c,r){adult(r,{cloth:0x3c3942,apron:0x716356,skin:0x969493,hair:0xb6b0a7,iris:0xe5a645,robe:true,beard:true})},
+  spiritoAcqua(c,r){adult(r,{cloth:0x368baa,apron:0x85e2ef,skin:0x8ddcef,hair:0x216c97,iris:0xd9ffff,robe:true,long:true})},
+  mercante(c,r){adult(r,{cloth:0x764035,apron:0xe2a347,hair:0x502f27,skin:0xb87a58,beard:true,robe:true})},
+  solare(c,r){adult(r,{cloth:0xffe6af,apron:0x548694,hair:0xc49154,bun:true,robe:true})},
   marco(c, r) { kid(c, r, { top: 0x26489a, sleeve: 0x22418c, inner: 0x7a838c, big: true, hood: true, pants: 0x6a5a44, cargo: true, hair: 0x3d2414, brow: 0x2a1a10, style: 'messy', pack: 0x2e2620, pack2: 0x4a3a2c }); },
   sophia(c, r) { kid(c, r, { top: 0xe8e4dc, short: true, pants: 0x5a7aa6, shorts: true, hair: 0x2a1a14, style: 'tail', pack: 0x2e2a28, pack2: 0x4a4038, shoe: 0x5a4a3a }); },
   giulia(c, r) {
@@ -453,7 +475,35 @@ const BUILDERS = {
   tonino(c, r) { adult(r, { cloth: 0x46586a, pants: 0x34343c, hair: 0xd8d4cc, beard: true, cap: 0x23365a }); },
   alithea(c,r) { adult(r,{cloth:0xd9e1eb,apron:0xa6b8cf,hair:0xf0f0ee,long:true,robe:true,faceWidth:.96,iris:0x6a849d});  courtStyle(r, 'Alithea'); },
   aldor(c,r) { adult(r,{cloth:0xc2c9c4,apron:0xe8e8d9,hair:0x605a50,robe:true,faceWidth:1.04,iris:0x567b9c});  courtStyle(r, 'Aldor'); },
-  raccoglitrice(c, r) { adult(r, { cloth: 0xece6d8, apron: 0xc8bfa8, hair: 0x6a4a30, scarf: 0x8aa6c8, robe: true, basket: true }); },
+  raccoglitrice(c,r,variant){
+    const [fabric,trim,hair,iris]=[
+      [0x367992,0xe6b04e,0x56352a,0x4b7369],
+      [0x8c5269,0xf2bc73,0x32252b,0x574331],
+      [0x437c6a,0xf0cd91,0x78442b,0x66858d]
+    ][variant];
+    adult(r,{cloth:0xeee1c6,apron:fabric,hair,iris,scarf:fabric,robe:true,basket:true,faceWidth:.96+.018*variant});
+    const silk=wovenCloth(fabric),brass=std(trim,{metalness:.28,roughness:.36});
+    const band=(parent,radius,tube,y,mat,depth)=>{
+      const m=part(G('salina-'+radius+'-'+tube,()=>new THREE.TorusGeometry(radius,tube,6,26)),mat,0,y,0,parent);
+      m.rotation.x=Math.PI/2;m.scale.y=depth;return m;
+    };
+    band(r.head,.197,.013,.071,brass,.98).rotation.z=.12;
+    blob(r.head,silk,[[.15,.06,.15,.067,1.1,.95,1],[.18,.014,.17,.052,.86,1.72,.8]]);
+    for(const side of [-1,1]){
+      const lock=part(sph(.052,10,7),std(hair),side*.159,.041,-.104,r.head);
+      lock.scale.set(.55,1.65,.73);lock.rotation.z=side*.34;
+      part(ico(.023,1),brass,side*.179,-.082,-.022,r.head);
+      const tail=part(sph(.049,10,6),silk,.152+side*.035,-.086,.164,r.head);
+      tail.scale.set(.7,2.4,.46);tail.rotation.z=.23*side;
+    }
+    band(r.body,.201,.026,.13,silk,.84);
+    band(r.body,.205,.009,.155,brass,.84);
+    band(r.body,.283,.018,-.649,silk,.84);
+    band(r.body,.277,.008,-.61,brass,.84);
+    const collar=band(r.body,.126,.024,.552,silk,.9);
+    collar.rotation.x+=.23;
+    part(ico(.031,1),brass,0,.49,-.133,r.body);
+  },
   pescatore(c, r) { adult(r, { cloth: 0xc86a3a, pants: 0x2f3e56, hair: 0x4a3222, cap: 0x2f5a7a, skin: 0xc99070 }); },
   'mamma-marco'(c, r) { adult(r, { cloth: 0x668272, apron: 0xd7bc9a, hair: 0x50362b, long: true, pants: 0x53504b }); },
   fornaia(c, r) { adult(r, { cloth: 0xf2ede2, apron: 0xe8dcc4, hair: 0x5a3a26, bun: true, pants: 0x6a4a3a }); },
@@ -688,7 +738,7 @@ export class Avatar {
     this.body = new THREE.Group(); this.head = new THREE.Group();
     this.g.add(this.body); this.body.add(this.head);
     const r = { g: this.g, body: this.body, head: this.head, arms: [], legs: [], eyes: [] };
-    BUILDERS[this.kind](new THREE.Color(color).getHex(), r);
+    BUILDERS[this.kind](new THREE.Color(color).getHex(), r, opts.variant ?? 0);
     const art = MARECHIARO_ART[this.kind];
     if (art) finishMarechiaroAvatar(r, art);
     Object.assign(this, { courtPose: r.courtPose, arms: r.arms, legs: r.legs, eyes: r.eyes, tail: r.tail, floats: !!r.floats, hip: r.hip, stone: r.stone });

@@ -55,9 +55,10 @@ export function createPowers({ scene, ui, audio, diario }) {
       let done = false, sharedId = null, wrong = null;
       for (const s of spots) {
         if (s.enabled && !s.enabled()) continue;
+        if (s.contains && !s.contains(pos.x,pos.z)) continue;
         if (Math.hypot(s.x - pos.x, s.z - pos.z) > s.r) continue;
         if (s.who && !s.who.includes(g)) { if (s.hint && !wrong) wrong = s; continue; }
-        if (s.act(g, true)) { done = true; if (s.shared) sharedId = s.id; }
+        if (s.act(g, true, null, pos)) { done = true; if (s.shared) sharedId = s.id; }
       }
       send?.(g, sharedId);
       if (!done) {
@@ -71,7 +72,7 @@ export function createPowers({ scene, ui, audio, diario }) {
       if (!quiet) effect(g, x, y, z);
       if (!spotId) return;
       const s = spots.find(o => o.id === spotId && o.shared);
-      if (s && Math.hypot(s.x - x, s.z - z) <= s.r + 1.5 && (!s.who || s.who.includes(g))) s.act(g, false, by);
+      if (s && (!s.contains || s.contains(x,z)) && Math.hypot(s.x - x, s.z - z) <= s.r + 1.5 && (!s.who || s.who.includes(g))) s.act(g, false, by, {x,z});
     },
     update(dt) { cool = Math.max(0, cool - dt); updateFx(dt); },
   };

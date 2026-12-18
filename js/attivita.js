@@ -5,7 +5,7 @@
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
 import { h } from './util.js?v=202612151133';
-import { tideState, zoneOf } from './world.js?v=202612181215';
+import { tideState, zoneOf } from './world.js?v=20261218c';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { drawRune } from './secrets.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
@@ -140,6 +140,29 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   // ---------------------------------------------------------------- poteri: effetti generali
   // Sophia rivela gli oggetti nascosti vicini (per 30 secondi) e risveglia i cristalli
   const wake = new THREE.PointLight(0xbfe4ff, 0, 18, 1.4); scene.add(wake); let wakeT = 0;
+  const rays=Array.from({length:14},(_,i)=>{
+    const mote=halo(0xffe6a3,.36,0,0,0,gL,.82);
+    mote.visible=false;return mote;
+  });
+  const origin=new THREE.Vector3();
+  let shine=0;
+  powers.spot({id:'luminos-aurora',who:['sophia'],x:436,z:0,r:69,shared:true,ambientGift:true,
+    contains:(x,z)=>x>385 && x<490 && zoneOf(x,z)!=='arena',
+    act(guardian,local,by,pos){
+      world.illuminate();shine=7;
+      origin.set(pos.x,world.palaceGround(pos.x,pos.z)??0,pos.z);
+      wake.position.copy(origin);wake.position.y+=2;wakeT=2.2;
+      return true;
+    }});
+  animated.push((t,dt)=>{
+    if(!shine)return;
+    shine=Math.max(0,shine-dt);
+    rays.forEach((m,i)=>{
+      const a=i*2.4+t*.86,r=1.6+.5*Math.sin(i+t);
+      m.visible=shine>0;m.material.opacity=Math.min(1,shine)*.83;
+      m.position.set(origin.x+r*Math.cos(a),origin.y+.45+(t*.74+i*.51)%3,origin.z+r*Math.sin(a));
+    });
+  });
   powers.spot({ id: 'luce-rivela', x: 0, z: 0, r: 1e9, who: ['sophia'], act: (g, local) => {
     if (!local) return false; const p = me(); let n = 0;
     for (const o of world.objects) if (o.hidden && o.secret && !diario.has(o.secret) && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < 8) { o.revealUntil = now() + 30; n++; }

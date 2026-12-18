@@ -1,18 +1,19 @@
+import { equilibrio } from "./equilibrio.js?v=20261218c";
 // Luminos · il mondo del libro. Punto di ingresso: collega mondo, personaggi, rete e interfaccia.
 import * as THREE from 'three';
-import { createFX } from './fx.js?v=202612151133';
+import { createFX } from './fx.js?v=20261218c';
 import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612151133';
 import { h } from './util.js?v=202612151133';
-import { audio } from './audio.js?v=202612181215';
-import { Avatar, previewRenderer } from './avatars.js?v=202612170901';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=202612181215';
+import { audio } from './audio.js?v=20261218c';
+import { Avatar, previewRenderer } from './avatars.js?v=20261218c';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=20261218c';
 import { createDiario } from './diario.js?v=202612151133';
-import { createPowers } from './powers.js?v=202612151133';
-import { createAttivita } from './attivita.js?v=202612181215';
-import { createLuoghi } from './luoghi.js?v=202612151133';
+import { createPowers } from './powers.js?v=20261218c';
+import { createAttivita } from './attivita.js?v=20261218c';
+import { createLuoghi } from './luoghi.js?v=20261218c';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
-import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=202612162012';
+import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=20261218c';
 import { createNet } from './net.js?v=202612151133';
 import { createUI } from './ui.js?v=202612151133';
 
@@ -107,7 +108,8 @@ const player = createPlayer(canvas, collider, {
   groundAt: (x, z) => attivita.groundAt(x, z),
   onFall: () => attivita.onFall(),
   onJump: () => audio.tone(520),
-  followGround: (x, z) => regionOf(x) === 'M' && world.villageGround(x, z) != null,
+  followGround: (x,z) => world.palaceGround(x,z)!=null || (regionOf(x)==='M' && world.villageGround(x,z)!=null),
+  stepDrop: (x,z) => world.palaceGround(x,z)!=null ? .18 : 0,
 });
 function routeTo(x, z, then) {
   const waypoints = regionOf(player.pos.x) === 'M' && regionOf(x) === 'M'
@@ -596,6 +598,7 @@ const powerBtn = $('powerBtn'), jumpBtn = $('jumpBtn');
 function usePower() { if (!entered || riding || ui.panelOpen) return; if (!hasCurrentStone()) { ui.toast('Prima raccogli la pietra di questo Guardiano nella Grotta dei Sussurri.'); return; } audio.unlock(); me.play('hop'); powers.use(myChoice.av, player.pos, player.y, (g, s) => net.act('pw', s ? { g, s } : { g })); }
 function paintPower() { powerBtn.hidden = !hasCurrentStone(); const a = AVATARS.find(x => x.id === myChoice.av); powerBtn.style.setProperty('--c', a.col); powerBtn.setAttribute('aria-label', `Usa la pietra ${a.pietra}: ${a.dono}`); powerBtn.title = `${a.dono} (F)`; }
 powerBtn.onclick = usePower;
+equilibrio(world,powers,powerBtn,()=>myChoice.av);
 jumpBtn.onclick = () => { if (entered && !ui.panelOpen) player.jump(); };
 if (isTouch) jumpBtn.hidden = false;
 addEventListener('keydown', e => { if (!e.repeat && e.code === 'KeyF' && entered && !ui.panelOpen && e.target.tagName !== 'INPUT') usePower(); });
@@ -695,7 +698,7 @@ function tick(dt, time, frameTime = dt) {
   if (target !== current) { current = target; promptBtn.hidden = !target; if (target) promptBtn.textContent = (isTouch ? 'Tocca: ' : 'E · ') + target.name; }
 
   const reg = regionOf(p.x);
-  world.setRegion(reg, p.z); luoghi.setRegion(reg);
+  world.setRegion(reg, p.z); luoghi.setRegion(reg,fx.quality);
   world.update(time, dt, { zona, me: p });
   attivita.update(time, dt); powers.update(dt);
   if (entered) tutorial.tick(dt, zona);
@@ -714,7 +717,7 @@ function tick(dt, time, frameTime = dt) {
     const porto = zona === 'marechiaro' || zona === 'scogli' || (zona === 'grotta' && p.z > 17.5);
     const tunnel = zona === 'grotta' && !porto;
     const caverna = zona === 'lago' || zona === 'sala';
-    const amb = porto ? 'molo' : tunnel ? 'tunnel' : caverna ? 'caverne' : zona === 'selva' || zona === 'monte' || zona === 'risacca' ? zona : 'piazza';
+    const amb = porto ? 'molo' : tunnel ? 'tunnel' : caverna ? 'caverne' : zona === 'selva' || zona === 'monte' || zona === 'risacca' || zona === 'solaria' ? zona : 'piazza';
     const mare = porto ? 1 : tunnel ? THREE.MathUtils.smoothstep(p.z, 7.5, 17.5) : 0;
     const luminos = reg==='L' && (entered || cinema) ? world.soundscape(p,camera.rotation.y,zona) : null;
     const harbor = reg==='M' && (entered || cinema) ? world.harbor(p,camera.rotation.y) : null;
@@ -723,7 +726,7 @@ function tick(dt, time, frameTime = dt) {
       depth: 1-mare, space: THREE.MathUtils.smoothstep(3-p.z,0,6),
       stones: zona==='lago' ? world.stones : null, x:p.x, z:p.z, yaw:camera.rotation.y
     } : null;
-    audio.ambient(0.25, { area, cave, harbor, luminos, acqua: 0, mare: reg==='M' ? 0 : mare, t: time });
+    audio.ambient(0.25, { area, cave, harbor, luminos, acqua: Math.max(0,1-Math.abs(p.z+2)/11), mare: reg==='M' ? 0 : mare, t: time });
     if (entered || cinema) audio.music(porto ? 'marechiaro' : tunnel ? null : caverna ? 'grotta' : 'luminos', world.night);
   }
 

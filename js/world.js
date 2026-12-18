@@ -1,3 +1,5 @@
+import { sera } from './sera.js?v=20261218c';
+import { panorama, faro } from './orizzonte.js?v=20261218c';
 // Il mondo del libro, fino al capitolo 5 (livello "B").
 // Tre regioni lontane tra loro, collegate come nel libro:
 //   M · Marechiaro (x ≈ 0): case bianche sulla collina, molo di legno, Tonino, la barca di Marco.
@@ -11,7 +13,7 @@ import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161845';
 import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161845';
 import { AVATARS } from './config.js?v=202612151133';
 import { h, wrapText } from './util.js?v=202612151133';
-import { Avatar } from './avatars.js?v=202612170901';
+import { Avatar } from './avatars.js?v=20261218c';
 import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
@@ -109,7 +111,7 @@ export function buildWorld(scene, data, hooks) {
   }
   const npcs = [];
   function npc(kind, x, z, yaw, opts = {}) {
-    const av = new Avatar(kind, '#ffffff', null);
+    const av = new Avatar(kind, '#ffffff', null, {variant: x<400 ? 0 : z<-3 ? 2 : 1});
     av.g.position.set(x, opts.y || 0, z); av.g.rotation.y = yaw; av.homeYaw = yaw; opts.parent.add(av.g);
     if (opts.seated) av.setSeated(opts.seated);
     av.lines = opts.lines || null; av.nextSay = 0;
@@ -139,6 +141,8 @@ export function buildWorld(scene, data, hooks) {
   const sun = new THREE.DirectionalLight(0xffe0b5, 2.57);
   sun.position.set(-38, 32, -34);
   gM.add(sun);
+  let portSky;
+  const portBanks=[],portWindows=[],portBoats=[];
   const cloudMaps = Array.from({length:3},(_,variant)=>canvasTex(512,256,(g,w,h)=>{
     for(let j=0;j<26;j++){
       const x=73+j*14, arch=Math.sin(j/25*Math.PI);
@@ -193,7 +197,8 @@ export function buildWorld(scene, data, hooks) {
     sky.renderOrder = -1;
     const sunDisk = mesh(new THREE.CircleGeometry(9, 20), glow(0xfff8e0, { fog: false }), 120, 110, -230, gM);
     sunDisk.visible = false;
-    const banks = [];
+    portSky=skyMaterial;
+    const banks = portBanks;
     for (let i=0;i<14;i++){
       const mat = new THREE.SpriteMaterial({map:cloudMaps[i%3],opacity:0.46+i%4*0.077,transparent:true,depthWrite:false,fog:false});
       const cloud = new THREE.Sprite(mat);
@@ -678,6 +683,7 @@ export function buildWorld(scene, data, hooks) {
       for (let fx = x - w/2 + 0.83; fx < x + w/2 - 0.64; fx += 1.5) {
         const fy = yy + hh * 0.72;
         const firstWindowPart = gM.children.length;
+        portWindows.push([fx,fy,faceZ-.201,.57,.81]);
         trimmedWindow(fx,fy,faceZ-0.045,0.57,0.81,win);
         for (const side of [-1,1]) box(0.23,0.81,0.06,side<0 ? shutter : shutterOpen,fx+side*0.44,fy,faceZ-0.062,gM);
         useFacadeModel(gM.children.slice(firstWindowPart), 'FinestraBorgo', fx, fy, faceZ);
@@ -794,6 +800,7 @@ export function buildWorld(scene, data, hooks) {
       masonry(wx-half,wx+half,0,0.91,front);
       masonry(wx-half,wx+half,2.11,wallHeight,front);
       solid(wx,front,half*2,0.25);
+      portWindows.push([wx,y+1.51,front-.071,half*2,1.19]);
       trimmedWindow(wx,y+1.51,front-0.04,half*2,1.19,pane,cottage);
       for (const side of [-1,1]) {
         const shutter = box(0.30,1.11,0.058,frame,wx+side*0.68,y+1.51,front-0.16,cottage);
@@ -1364,9 +1371,11 @@ export function buildWorld(scene, data, hooks) {
   // Sagome dei pescherecci, con lo stesso scafo delle barche del porto.
   for (const [x, z, yaw] of [[-49,-109,0.65],[-9,-122,0.95],[35,-101,1.3],[72,-129,0.84]]) {
     const distant = boat(x, z, 0x4b6668, yaw, gM);
-    distant.g.scale.setScalar(1.35);
+    distant.g.scale.setScalar(1.35);portBoats.push(distant);
   }
   // delfini (si vedono durante la traversata)
+  const evening=sera({gM,sun,sea,sky:portSky,banks:portBanks,windows:portWindows,boats:portBoats,
+    villageLine,villageLanes,haloTex,animated,day:luminosDay});
   const dolphins = [];
   for (let i = 0; i < 4; i++) dolphins.push(dolphin(gM));
 
@@ -3318,7 +3327,7 @@ export function buildWorld(scene, data, hooks) {
   }
   waterfall(terraces[0].g,4,-2.46,1.42,16,.55,.13);
   waterfall(terraces[2].g,3.2,2.38,1.04,13,.46,.54);
-  waterfall(terraces[4].g,3,-2.09,1.16,18,.44,.85);
+  waterfall(terraces[4].g,3,.36,1.16,18,.44,.85);
   waterfall(silhouettes[0],8,2.42,2.1,24,.75,.32);
   waterfall(silhouettes[1],10,-2.72,2.6,22,.86,.75);
   animated.push(t=>{
@@ -3479,7 +3488,10 @@ export function buildWorld(scene, data, hooks) {
     }
   });
   gL.add(leaves);
-  animated.push(t => { if (!gL.visible) return; const b = (Math.sin(t * 0.9) + 1) / 2; leafMat.color.setHSL(0.35 + b * 0.45, 0.48, 0.78); leafMat.emissive.setHSL(.35+b*.45,.68,.32); leafMat.emissiveIntensity=.85+1.15*night; });
+  let aurora=0;
+  function illuminate(){aurora=7;}
+  animated.push((t,dt)=>{aurora=Math.max(0,aurora-dt)});
+  animated.push(t => { if (!gL.visible) return; const b = (Math.sin(t * 0.9) + 1) / 2; leafMat.color.setHSL(0.35 + b * 0.45, 0.48, 0.78); leafMat.emissive.setHSL(.35+b*.45,.68,.32); leafMat.emissiveIntensity=.85+1.15*night+3*Math.sin(Math.PI*aurora/7); });
   add({ id: 's-albero', name: "L'albero", pos: [treeX, 1.2, treeZ], radius: 2.2, secret: 'albero', markerY: 5.4, desc: "Cambia colore al ritmo di un respiro.",
     open: () => [h('h2', {}, 'I Giardini Sospesi'), h('p', {}, 'Terrazze di cristallo che fluttuano a diverse altezze, collegate da ponti di luce. Questo albero cambia il colore delle foglie al ritmo di un respiro.'), h('p', {}, 'Giulia è rimasta ferma a guardarlo a lungo, e lo ha descritto sul taccuino nuovo che le ha regalato la Regina.')] });
   // gli uccelli con la coda lunga come quella degli aquiloni
@@ -3718,7 +3730,9 @@ export function buildWorld(scene, data, hooks) {
   palaceWall(rearX-hallStart+.31,.55,hallHalf*2,(rearX+hallStart)/2,13.74,GZ,false);
   areas.push({id:'ponte-del-palazzo',x0:448.85,x1:PX-.25,z0:GZ-2.27,z1:GZ+2.27},
     {id:'interno-palazzo',x0:PX-1.11,x1:rearX-.27,z0:GZ-hallHalf+.29,z1:GZ+hallHalf-.29});
-  const courtBridge=box(PX-.25-448.85,.48,4.54,courtStone,(PX-.25+448.85)/2,-.24,GZ,palace);
+  // Il tavolato emerge di 4 cm e termina sotto la prima alzata.
+  const bridgeStart=448.85,bridgeEnd=frontX-1.42;
+  const courtBridge=box(bridgeEnd-bridgeStart,.48,4.54,courtStone,(bridgeEnd+bridgeStart)/2,-.20,GZ,palace);
   courtBridge.name='Ponte lastricato verso il palazzo';courtBridge.userData.ground=true;
   for(const z of [GZ-2.28,GZ+2.28]){
     box(PX-449.45,.14,.12,goldTrim,(PX+448.25)/2,.055,z,palace);
@@ -4009,9 +4023,21 @@ export function buildWorld(scene, data, hooks) {
   carving.setAttribute('color',new THREE.Float32BufferAttribute(reliefColors,3));
   carving.computeVertexNormals();
   mesh(carving,filigree,0,0,0,palace);
+  // Le stesse misure guidano il terreno e i gradini visibili.
+  const steps=[];
+  function tread(left,right,top,width,mat){
+    const height=top+.03;
+    box(right-left,height,width,mat,(left+right)/2,top-height/2,GZ,palace);
+    steps.push({left,right,top,half:width/2});
+  }
   for(let i=0;i<5;i++){
-    const width=7.85-i*.74,x=frontX-1.42+i*.24,y=.039+i*.065;
-    box(.43,.079,width,courtStone,x,y,GZ,palace);
+    const left=bridgeEnd-.215+i*.24;
+    tread(left,left+.24,.105+i*.065,7.85-i*.74,courtStone);
+  }
+  tread(bridgeEnd-.215+5*.24,frontX+.215,.43,5.2,courtStone);
+  for(let i=0;i<4;i++){
+    const left=frontX+.215+i*.3;
+    tread(left,left+.30,.35-.08*i,5.18,courtStone);
   }
   const doorTex = canvasTex(768,1024,(g,w,h)=>{
     const stone=g.createLinearGradient(0,0,w,h);
@@ -4198,7 +4224,11 @@ export function buildWorld(scene, data, hooks) {
     box(.056,.068,5.05-i*.38,goldTrim,x+.027,.14+.17*i,GZ,palace);
   }
   function palaceGround(x,z){
-    if(x<daisX||x>daisX+daisDepth)return null;
+    if(x<bridgeStart || x>rearX)return null;
+    const dz=Math.abs(z-GZ);
+    for(const step of steps)if(x>=step.left && x<step.right && dz<=step.half)return step.top;
+    if(x<=bridgeEnd && dz<=2.27)return .04;
+    if(x<daisX||x>daisX+daisDepth)return x>=hallStart && dz<hallHalf ? (dz<1.45?.032:.012) : null;
     for(let i=2;i>=0;i--)if(x>=daisX+i*.55&&Math.abs(z-GZ)<(5.06-i*.38)/2)return .17*(i+1);
     return null;
   }
@@ -4235,6 +4265,8 @@ export function buildWorld(scene, data, hooks) {
   halo(0x9de6ff,3.1,throneX+.3,1.91,GZ,palace,.27);
   const queen=npc('alithea',throneX+.02,GZ,Math.PI/2,{parent:gL,y:.80,seated:'seat'});
   queen.g.name='Regina Alithea';
+  const queenBody={x:queen.g.position.x,z:GZ,r:.39};
+  solids.push(queenBody);
   let queenMoving=0,queenComing=false;
   const court=npc('aldor',PX+2.5,GZ+2.25,Math.PI/2,{parent:gL});
   court.g.name='Aldor nel palazzo';solidR(PX+2.5,GZ+2.25,.25);
@@ -4249,8 +4281,12 @@ export function buildWorld(scene, data, hooks) {
       queenComing=true;queen.setSeated(false);
     }
     if(!queenComing || queenMoving>=1)return;
-    queenMoving=Math.min(1,queenMoving+dt/2.5);
-    queen.g.position.x=THREE.MathUtils.lerp(throneX+.02,daisX-.24,queenMoving);
+    const next=Math.min(1,queenMoving+dt/2.5);
+    const nextX=THREE.MathUtils.lerp(throneX+.02,daisX-.24,next);
+    if(visitor && Math.hypot(visitor.x-nextX,visitor.z-GZ)<.78)return;
+    queenMoving=next;
+    queenBody.x=nextX;
+    queen.g.position.x=nextX;
     queen.g.position.y=palaceGround(queen.g.position.x,GZ)??0;
     queen.update(dt,queenMoving<1?1.8:0,t);
     audience.pos.x=queen.g.position.x;
@@ -4594,12 +4630,13 @@ export function buildWorld(scene, data, hooks) {
     // il luogo, lontano, sopra il mare di nubi
     const g = new THREE.Group(); g.position.set(tx, 4 + i * 3, tz); gL.add(g);
     mesh(new THREE.CylinderGeometry(14, 12, 3, 12), islandMat, 0, 0, 0, g); mesh(new THREE.ConeGeometry(12, 22, 12), islandUnder, 0, -12, 0, g).rotation.x = Math.PI;
+    panorama(g,c.id,animated);
     if (c.id === 'selva') for (let k = 0; k < 12; k++) { const a = k * 0.55, r = 3 + (k % 4) * 2.4; mesh(new THREE.CylinderGeometry(0.7, 1.1, 22, 7), lam(0xb8b0a0), Math.cos(a) * r, 11, Math.sin(a) * r, g); mesh(new THREE.IcosahedronGeometry(5, 0), lam(0xc8e0d8), Math.cos(a) * r, 24, Math.sin(a) * r, g); }
     if (c.id === 'monte') { mesh(new THREE.ConeGeometry(11, 30, 7), lam(0x2a2630), 0, 16, 0, g); for (let k = 0; k < 6; k++) { const v = mesh(new THREE.BoxGeometry(0.3, 18, 0.3), glow(0xd8b04a, { k: 1 }), Math.cos(k) * 4, 12, Math.sin(k) * 4, g); v.rotation.z = Math.cos(k * 2) * 0.4; } }
     if (c.id === 'risacca') { for (let k = 0; k < 5; k++) { const f = mesh(new THREE.PlaneGeometry(2.5, 16), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide }), -6 + k * 3, 6 + (k % 2) * 4, 0, g); f.rotation.z = (k - 2) * 0.35; } }
     if (c.id === 'solaria') { for (let k = 0; k < 9; k++) { const a = k * 0.7, r = 2 + (k % 3) * 3.5, hh = 10 + (k % 4) * 6; mesh(new THREE.CylinderGeometry(0.9, 1.3, hh, 8), saltWhite, Math.cos(a) * r, hh / 2, Math.sin(a) * r, g); mesh(new THREE.ConeGeometry(1.4, 4, 8), lam(0xe8c070), Math.cos(a) * r, hh + 2, Math.sin(a) * r, g); }
       mesh(new THREE.CylinderGeometry(1.4, 1.8, 34, 10), saltWhite, 0, 17, 0, g); const beam = mesh(new THREE.ConeGeometry(4, 60, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 35, 0, g); beam.rotation.z = Math.PI / 2; beam.geometry.translate(0, -30, 0);
-      const pivot = new THREE.Group(); pivot.position.set(0, 35, 0); g.add(pivot); beam.position.set(0, 0, 0); pivot.add(beam); halo(0xffe0a0, 14, 0, 35, 0, g, 0.7); animated.push(t => { if (gL.visible) pivot.rotation.y = t * 0.5; }); }
+      const pivot = new THREE.Group(); pivot.position.set(0, 35, 0); g.add(pivot); beam.position.set(0, 0, 0); pivot.add(beam); faro(beam,pivot,halo(0xffe0a0, 14, 0, 35, 0, g, 0.7),60); animated.push(t => { if (gL.visible) pivot.rotation.y = t * 0.38; }); }
   });
   add({ id: 's-lampare', name: "L'orizzonte", pos: [BX, 0.6, BZ + 2.6], radius: 1.4, hidden: true, secret: 'lampare', markerY: 1.8, desc: 'Le lampare.',
     use: () => hooks.toast(night > 0.5 ? '🏮 Le lampare: luci calde, gialle, perfettamente immobili, basse sull\'orizzonte. «Il mare dall\'altra parte non dimentica niente. Trattiene la luce di ogni barca che l\'ha attraversato. E noi la vediamo da qui.»' : '🌅 Adesso c\'è la luce dei due soli. Torna qui quando tramontano: sull\'orizzonte compaiono altre luci.'), canDiscover: () => night > 0.5 });
@@ -4634,7 +4671,7 @@ export function buildWorld(scene, data, hooks) {
     lanternGlass.emissive.setHex(0xffffff).lerp(_a.setHex(0xffcc98),night);
     roseLight.color.setScalar(.78+.7*night);
     gilding.value=.2+.8*k+.76*dusk;
-    lanternGlass.emissiveIntensity=.64+1.75*night;
+    lanternGlass.emissiveIntensity=.64+1.75*night+2*Math.sin(Math.PI*aurora/7);
     stars.material.opacity = night * 0.95; lampare.material.opacity = night;
   });
   // la luce di Luminos (di notte resta un blu profondo: a Luminos il buio vero non arriva mai)
@@ -4678,7 +4715,7 @@ export function buildWorld(scene, data, hooks) {
     gL.visible = region === 'L';
   }
   function fogFor(zona, z) {
-    if (zona === 'marechiaro' || zona === 'scogli') return { c: 0xc9dfea, near: 36, far: 195 };
+    if (zona === 'marechiaro' || zona === 'scogli') return { c: evening.mist.getHex(), near: 36, far: 195 };
     if (zona === 'grotta') {
       const t = THREE.MathUtils.smoothstep(z, 8.5, 17.5);
       const c = _c.setHex(0x05070e).lerp(_a.setHex(0xcfe4f4), t).getHex();
@@ -4872,7 +4909,7 @@ export function buildWorld(scene, data, hooks) {
   });
 
   return {
-    objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers, palaceGround, inPalace, palaceWalls,
+    illuminate, objects, solids, animated, areas, villageStreets, villageGround, villageWaypoints, villageCameraBlockers, palaceGround, inPalace, palaceWalls,
     spawn: { x: 0, z: 16.6, yaw: 0 },
     points: {
       grotta: { x: GX, z: 19.5, yaw: 0 }, lago: { x: GX, z: -2.7, yaw: 0 }, luminos: { x: LX - 8, z: 2, yaw: -Math.PI / 2 }, grottaDaLuminos: { x: GX, z: CZ - 3.5, yaw: Math.PI }, marechiaro: { x: 0, z: 7, yaw: Math.PI },
@@ -4885,7 +4922,7 @@ export function buildWorld(scene, data, hooks) {
     revealGardenCrossing, callGardenBirds,
     setLocalTide(state) { localTide = state; },
     harbor, soundscape,
-    get night() { return night; },
+    get night() { return gM.visible ? evening.night.value : night; },
     groupOf(region) { return region === 'M' ? gM : region === 'G' ? gG : gL; },
     update(t, dt, ctx) { for (const f of animated) f(t, dt, ctx); },
   };
