@@ -265,6 +265,69 @@ function landscapeSound(s,coast,t,now) {
   }
 }
 
+// Riflessi brevi sulla roccia, più distanti nella sala del lago.
+let cave = null;
+function caveSound(s,now) {
+  if (!s) {
+    if (cave) cave.bus.gain.setTargetAtTime(0,now,.08);
+    cave=null;
+    return;
+  }
+  if (!cave) {
+    const bus=ctx.createGain();
+    bus.connect(master);
+    cave={bus,breath:now+2,ring:now+.6,side:1,index:0};
+  }
+  const r=cave;
+  r.space=s.space;
+  r.bus.gain.setTargetAtTime(s.depth,now,.25);
+  if (s.depth<.25) return;
+  if (now>=r.breath) {
+    // Due soffi filtrati con formanti mobili, senza parole.
+    const pan=ctx.createStereoPanner();
+    pan.pan.setValueAtTime(.72*r.side,now);
+    pan.pan.linearRampToValueAtTime(-.36*r.side,now+2.2);
+    pan.connect(r.bus);
+    for (const [offset,dur,hz,end,level] of [[0,1.3,3300,1450,.047],[.16,1,920,610,.066],[.83,1.45,1750,3850,.036]]) {
+      const t=now+offset, src=ctx.createBufferSource(),bp=ctx.createBiquadFilter(),amp=ctx.createGain();
+      src.buffer=noiseBuffer;
+      bp.type='bandpass'; bp.Q.value=4;
+      bp.frequency.setValueAtTime(hz,t);
+      bp.frequency.exponentialRampToValueAtTime(end,t+dur);
+      amp.gain.setValueCurveAtTime([0,.27,1,.62,.44,.17,0].map(v=>v*level*(1-.5*s.space)),t,dur);
+      src.connect(bp).connect(amp).connect(pan);
+      src.start(t,.4*Math.random()); src.stop(t+dur);
+    }
+    r.side*=-1;
+    r.breath=now+7+Math.random()*6;
+  }
+  if (!s.stones || now<r.ring) return;
+  const stones=Object.values(s.stones);
+  if (!stones.length) return;
+  const i=r.index++%stones.length, pos=stones[i].st.position;
+  const dx=pos.x-s.x,dz=pos.z-s.z,d=Math.hypot(dx,dz);
+  const pan=ctx.createStereoPanner();
+  pan.pan.value=.85*(dx*Math.cos(s.yaw)-dz*Math.sin(s.yaw))/Math.max(1,d);
+  pan.connect(r.bus);
+  const f=[660,880,1046.5,784][i%4], v=.021/(1+d*.17);
+  voice(pan,now,4.6,f,v,.035);
+  voice(pan,now+.03,3.8,f+1.6,v*.46,.1);
+  voice(pan,now,1.55,f*2.52,v*.21,.008);
+  voice(pan,now+.31,3,f*.5,v*.32,.08);
+  r.ring=now+3+Math.random()*2+Math.min(3,d*.2);
+}
+function caveStep(r) {
+  const now=ctx.currentTime, delay=.074+.125*r.space;
+  const hz=135+Math.random()*28;
+  for (const [lag,level,side] of [[0,1,0],[1,.39,-.55],[1.84,.18,.64]]) {
+    const out=ctx.createStereoPanner(), t=now+lag*delay;
+    out.pan.value=side;
+    out.connect(r.bus);
+    crackle(out,t,.064*level,1750/(1+lag),.105+.065*lag);
+    voice(out,t,.16+.1*lag,hz,.026*level,.006);
+  }
+}
+
 export const audio = {
   // chiamato ~4 volte al secondo: suoni d'ambiente secondo il luogo (molto discreti)
   // state: { area, acqua, mare (0..1, quanto si sente il mare), t }
@@ -272,6 +335,7 @@ export const audio = {
     if (!enabled || !ctx) return;
     ensureWater();
     const a = state.area, now = ctx.currentTime;
+    caveSound(state.cave,now);
     landscapeSound(state.harbor || state.luminos,!!state.harbor,state.t,now);
     // mare e fiume: rumore filtrato che "respira" come le onde
     // il mare respira; nella Selva il vento sussurra senza sosta; alla Risacca l'acqua corre
@@ -281,7 +345,7 @@ export const audio = {
     waterFilter.frequency.setTargetAtTime(a === 'tunnel' ? 300 + 1100 * mare : 1400, now, 0.4);
     const fiume = a === 'fiume' ? 0.07 * state.acqua : 0;
     water.gain.setTargetAtTime(Math.max(battigia, ambiente, fiume), now, 0.5);
-    hum.gain.setTargetAtTime(a === 'tunnel' ? 0.009 * mare : a === 'caverne' || a === 'monte' ? 0.08 : a === 'foresta' || a === 'selva' ? 0.06 : 0.025, now, 0.6);
+    hum.gain.setTargetAtTime(a === 'tunnel' ? 0.009 * mare : a === 'caverne' ? .019 : a === 'monte' ? 0.08 : a === 'foresta' || a === 'selva' ? 0.06 : 0.025, now, 0.6);
     ambT -= dt;
     if (ambT > 0) return;
     if (a === 'foresta') { ambT = 1.2 + Math.random() * 3; const f = 2400 + Math.random() * 1400; tone(f, 0.09, 'sine', 0.016, 1.3); setTimeout(() => tone(f * 1.25, 0.08, 'sine', 0.013, 0.9), 130); }
@@ -305,12 +369,12 @@ export const audio = {
   get enabled() { return enabled; },
   toggle() {
     enabled = !enabled;
-    if (!enabled) leaveRealm();
+    if (!enabled) { leaveRealm(); caveSound(null,ctx?.currentTime); }
     try { localStorage.setItem('lu_audio', enabled ? 'on' : 'off'); } catch (e) {}
     if (ensure()) master.gain.setTargetAtTime(enabled ? 0.5 : 0, ctx.currentTime, 0.05);
     return enabled;
   },
-  step() { tone(90 + Math.random() * 20, 0.06, 'triangle', 0.05); },
+  step() { if (cave) caveStep(cave); tone(90 + Math.random() * 20, 0.06, 'triangle', 0.05); },
   open() { tone(520, 0.12, 'sine', 0.08, 1.5); },
   close() { tone(600, 0.1, 'sine', 0.06, 0.6); },
   join() { tone(660, 0.15, 'sine', 0.07); setTimeout(() => tone(880, 0.2, 'sine', 0.07), 120); },
