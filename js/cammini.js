@@ -250,6 +250,7 @@ export function paesaggio(id,g,cx,world,encounter){
 // Una cresta continua con filamenti trascinati in correnti opposte.
 function animateRiver(world,group,root){
   const {animated,canvasTex}=world.kit;
+  group.userData.riverRoot=root;
   const wave=new T.SphereGeometry(1,36,28);
   const pos=wave.attributes.position;
   for(let i=0;i<pos.count;i++){
@@ -302,7 +303,8 @@ function animateRiver(world,group,root){
       const angle=Math.atan2(p.x-root.position.x,p.z-root.position.z)-root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*4);
     }
-    root.scale.y=1+.055*Math.sin(t*1.9);
+    const size=group.userData.riverSize??1;
+    root.scale.set(size,size*(1+.055*Math.sin(t*1.9)),size);
     streams.forEach((s,i)=>s.rotation.y=.27*Math.sin(t*(i%2?1:-1)+i));
     eyes.forEach((e,i)=>e.material.rotation=.3*Math.sin(t+i));
     for(let i=0;i<drops.count;i++){

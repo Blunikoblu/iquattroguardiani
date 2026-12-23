@@ -348,3 +348,14 @@ body:not(.in-game) :is(.hud,#netStatus,#areaTag,#cross,#help,#emoteBox,#joy,#jum
   #prompt {bottom:calc(144px + env(safe-area-inset-bottom))}
 }
 #powerBtn.ready {outline:3px solid white;outline-offset:3px;box-shadow:0 0 25px 6px var(--c)}
+
+/* Il dialogo sul fiume lascia libera la parte centrale della scena. */
+#panel:has(.voce-flusso){align-items:flex-end;background:linear-gradient(transparent 45%,#08071480);padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+#card:has(.voce-flusso){max-width:640px;max-height:46dvh;padding:14px 16px;background:#101e32ed;border-color:#78edff66;font-size:16px;line-height:1.35}
+#card .voce-flusso{color:#93ebff;margin:3px 0 10px}
+#card:has(.voce-flusso) p{margin-bottom:5px}
+#card:has(.voce-flusso) .btn{display:block;white-space:normal;margin:6px 0 0;max-width:100%;height:auto;line-height:1.25}
+@media(max-height:500px){
+  #panel:has(.voce-flusso){justify-content:flex-end}
+  #card:has(.voce-flusso){width:46%;max-height:88dvh;font-size:15px}
+}

@@ -1,5 +1,5 @@
 import { faro } from './orizzonte.js?v=20261218c';
-import { paesaggio } from './cammini.js?v=20261218r';
+import { paesaggio } from './cammini.js?v=20261218f';
 // I quattro cammini del belvedere: Selva di Maestrale, Monte Zavorra, Risacca, Solaria.
 // Sono luoghi da esplorare SENZA la trama del libro (scelta di Nicola): paesaggi, creature, un enigma
 // per il dono di un Guardiano, un oggetto speciale, una runa. Presenze ambientali senza dialoghi o eventi narrativi.
@@ -321,12 +321,102 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     let guado = false;
     const calma = (local) => { if (guado) return false; guado = true; riverSolids.forEach(s => { s.off = true; }); if (local || near(CX, 0, 12)) hooks.toast('🌊 Le correnti si girano tutte da una parte.'); premioR.show(); return true; };
     mesh(new THREE.DodecahedronGeometry(0.7, 0), lam(0x5a7a8a), CX + 4.8, 0.4, 2.4, g); solid({ x: CX + 4.8, z: 2.4, r: 0.6 });
-    powers.spot({ id: 'risacca-corrente', x: CX + 3.6, z: 2.6, r: 3.4, who: ['marco'], shared: true, act: (gg, l) => calma(l), hint: () => serve('marco', 'Marco') });
+    powers.spot({ id: 'risacca-corrente', contains:(x,z)=>!closerToSpirit(x,z), x: CX + 3.6, z: 2.6, r: 3.4, who: ['marco'], shared: true, act: (gg, l) => calma(l), hint: () => serve('marco', 'Marco') });
     add({ id: 'risacca-riva', name: 'La riva della Risacca', pos: [CX + 4.2, 1, 3.4], radius: 2.4, markerY: 2.2, desc: 'Le correnti vanno in tutte le direzioni.',
       open: () => [h('h2', {}, 'La Risacca'), h('p', {}, guado ? 'Le pietre del guado sono fuori dall\'acqua: si può attraversare.' : 'L\'acqua è trasparente e fredda, e corre da tutte le parti: di lato, all\'indietro, verso il cielo. Le pietre del guado sono fuori dall\'acqua: si può attraversare.'), guado ? null : h('p', { class: 'muted' }, 'Il dono del Flusso saprebbe mettere d\'accordo le correnti. (Marco: tasto F o pulsante della pietra)')] });
+    // Capitolo 11. La prova è personale, separata dall'enigma condiviso del guado.
+    const fx=CX-.7, fz=-1.9, radius=3.55;
+    function closerToSpirit(x,z){
+      const d=Math.hypot(x-fx,z-fz);
+      return d<=radius && d<Math.hypot(x-CX-3.6,z-2.6);
+    }
+    const sphere=mesh(new THREE.SphereGeometry(.21,20,14),new THREE.MeshPhongMaterial({
+      color:0x78edff,emissive:0x2588bf,specular:0xffffff,shininess:62,transparent:true,opacity:.88
+    }),fx,0,fz,g);
+    const core=mesh(new THREE.SphereGeometry(.105,12,8),glow(0xddffff,{k:2}),0,0,0,sphere);
+    sphere.visible=false;
+    let stage='idle',age=0;
+    const available=()=>g.visible && me()?.av==='marco';
+    const closeEnough=()=>available() && near(fx,fz,radius+.05);
+    function phase(next){stage=next;age=0;}
+    function approach(){
+      if(stage!=='idle'||!closeEnough()||ui.panelOpen)return false;
+      phase('talk');
+      hooks.greet?.();
+      audio.power?.('marco');
+      // Le risposte sono battute di Marco. Nessuna diramazione cambia il finale.
+      const pages={
+        question:['Il Fiume','Sono il Fiume. Sono il Tempo.',
+          'Se potessi tornare indietro nel tempo, e salvare tuo padre… lo faresti?',
+          [['Potrei davvero farlo?','power'],['Non so cosa fare.','father']]],
+        power:['Il Fiume','Sì. È nel tuo potere. Ma la domanda non è se puoi.',
+          'La domanda è se dovresti.',[['Perché non dovrei? Se potessi salvarlo…','cost']]],
+        cost:['Il Fiume','Allora non saresti mai diventato un Guardiano.',
+          'Luminos sarebbe caduto. E il tuo mondo sarebbe stato divorato dall’Oscurità.',
+          [['Non so cosa fare.','father']]],
+        father:['Papà','Marco, stai cercando di salvarmi?',null,
+          [['Sì, voglio salvarti. Voglio che tu sia qui.','memory']]],
+        memory:['Papà','Quando è arrivato il momento di scegliere tra la mia vita e il futuro del mondo… ho scelto il futuro.',
+          null,[['Ma mi manchi!','goodbye']]],
+        goodbye:['Papà','E tu manchi a me. Ogni giorno.',
+          'Ma lasciarmi andare non significa dimenticarmi.',[['Ti lascio andare, papà.','choice']]],
+        choice:['Il Fiume','Hai fatto la tua scelta.',null,
+          [['Non tornerò indietro. Non cambierò il passato. Accetto ciò che è successo e vado avanti.','heart']]],
+        heart:['Il Fiume','Anche se significa perdere tuo padre per sempre?',null,
+          [['Non lo perderò mai per sempre. È qui. Sarà sempre qui.','gift']]]
+      };
+      function page(key){
+        const [speaker,line,extra,replies]=pages[key];
+        ui.openPanel([h('h2',{class:'voce-flusso'},speaker),h('p',{},'«'+line+'»'),extra?h('p',{},'«'+extra+'»'):null,
+          ...replies.map(([label,next],i)=>h('button',{class:'btn',type:'button',autofocus:i===0,
+            onclick:()=>{
+              if(next!=='gift')return page(next);
+              phase('offer');ui.closePanel();
+              audio.power?.('marco');
+              hooks.toast('«Prendilo, Guardiano. Te lo sei guadagnato.»');
+            }},label))],{label:speaker,onClose:()=>{if(stage==='talk')phase('idle');}});
+      }
+      page('question');
+      return true;
+    }
+    add({id:'risacca-fiume',name:'Il Fiume',pos:[fx,1.05,fz],radius,markerY:2.55,
+      enabled:()=>stage==='idle'&&available(),use:approach});
+    powers.spot({id:'risacca-incontro',contains:closerToSpirit,who:['marco'],x:fx,z:fz,r:radius,shared:false,
+      act:(_,local)=>local&&approach()});
+    const gift=add({id:'risacca-frammento',name:'Frammento del Flusso',pos:[fx,1,fz],
+      radius,markerY:1.55,enabled:()=>stage==='offer'&&age>=.85&&closeEnough(),
+      use(){
+        if(!gift.enabled())return;
+        phase('return');
+        hooks.store.set('frammento-flusso','1');
+        hooks.greet?.();audio.power?.('marco');
+        hooks.toast('«Il tempo è il dono più prezioso e il più pericoloso. Non dimenticarlo mai.»');
+      }});
+    animated.push((t,dt)=>{
+      const root=g.userData.riverRoot;
+      if(!root || stage==='idle')return;
+      age+=dt;
+      if(!closeEnough() || (stage==='return'&&age>3)){
+        phase('idle');sphere.visible=false;root.position.set(fx,0,fz);g.userData.riverSize=1;return;
+      }
+      const p=me(),angle=Math.atan2(p.x-fx,p.z-fz);
+      const dx=Math.sin(angle),dz=Math.cos(angle);
+      const back=stage==='return', u=Math.min(1,age/.85);
+      const swing=stage==='talk'?Math.sin(age*1.1)*.52:0;
+      const reach=stage==='talk'?u*.7:.7*(1-u);
+      root.position.set(fx+dx*reach+dz*swing,0,fz+dz*reach-dx*swing);
+      g.userData.riverSize=back?Math.max(1-u,Math.min(1,age-2)):1;
+      sphere.visible=stage==='offer'||(back&&u<1);
+      const k=back?u*u:0;
+      sphere.position.set(THREE.MathUtils.lerp(fx+dx*1.38,p.x,k),
+        (back?1:u)+.075*Math.sin(t*3),THREE.MathUtils.lerp(fz+dz*1.38,p.z,k));
+      sphere.scale.setScalar(1-k);
+      core.scale.setScalar(1+.14*Math.sin(t*4));
+      gift.pos.copy(sphere.position);
+    });
     const premioR = premio('risacca', 'goccia', CX + 6, 0.8, -9, g, 0x9fe0ff);
     animated.push((t, dt) => { if (!g.visible) return;
-      const surge=tide.strength(),direction=1-3.1*surge;
+      const surge=tide.strength(),direction=stage==='talk'?-.24:stage==='offer'?.08:1-3.1*surge;
       ripples.forEach((m,i)=>{
         m.visible=surge>0;
         const u=(t*.68+i/3)%1;
