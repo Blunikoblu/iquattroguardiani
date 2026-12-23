@@ -5,12 +5,12 @@ import { createFX } from './fx.js?v=20261218c';
 import { EMOTES, FRASI, AVATARS, NET, ZONES } from './config.js?v=202612151133';
 import { h } from './util.js?v=202612151133';
 import { audio } from './audio.js?v=20261218c';
-import { Avatar, previewRenderer } from './avatars.js?v=20261218c';
-import { buildWorld, zoneOf, regionOf } from './world.js?v=20261218c';
+import { Avatar, previewRenderer } from './avatars.js?v=20261218z';
+import { buildWorld, zoneOf, regionOf } from './world.js?v=20261218r';
 import { createDiario } from './diario.js?v=202612151133';
 import { createPowers } from './powers.js?v=20261218c';
-import { createAttivita } from './attivita.js?v=20261218c';
-import { createLuoghi } from './luoghi.js?v=20261218c';
+import { createAttivita } from './attivita.js?v=20261218r';
+import { createLuoghi } from './luoghi.js?v=20261218r';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
 import { createCollider, createPlayer, interactionApproach, cameraClearance, distanceToTap } from './player.js?v=20261218c';
@@ -88,6 +88,7 @@ const secrets = createDiario({ scene, ui, audio, rune: RUNE_CACCIA, riprendi: ch
 const powers = createPowers({ scene, ui, audio, diario: secrets });
 const meInfo = () => ({ x: player.pos.x, z: player.pos.z, y: player.y, av: myChoice.av, nick: myChoice.nick });
 const actHooks = {
+  greet: () => me?.play('meet'),
   toast: t => ui.toast(t), others: () => others, walkTo: (x, z) => routeTo(x, z), party: () => me.play('party'),
   discover: (id, at) => secrets.discover(id, tmp.set(at.x, at.y, at.z)), store, fadeTo: (f, c) => fadeTo(f, c),
   teleport: (x, z, yaw) => player.teleport(x, z, yaw), travel: w => travel(w),
@@ -108,12 +109,12 @@ const player = createPlayer(canvas, collider, {
   groundAt: (x, z) => attivita.groundAt(x, z),
   onFall: () => attivita.onFall(),
   onJump: () => audio.tone(520),
-  followGround: (x,z) => world.palaceGround(x,z)!=null || (regionOf(x)==='M' && world.villageGround(x,z)!=null),
-  stepDrop: (x,z) => world.palaceGround(x,z)!=null ? .18 : 0,
+  followGround: (x,z) => world.riverGround?.(x,z)!=null || world.palaceGround(x,z)!=null || (regionOf(x)==='M' && world.villageGround(x,z)!=null),
+  stepDrop: (x,z) => world.riverGround?.(x,z)!=null || world.palaceGround(x,z)!=null ? .18 : 0,
 });
 function routeTo(x, z, then) {
   const waypoints = regionOf(player.pos.x) === 'M' && regionOf(x) === 'M'
-    ? world.villageWaypoints(player.pos, { x, z }) : [];
+    ? world.villageWaypoints(player.pos, { x, z }) : world.riverWaypoints(player.pos,{x,z});
   function next() {
     const point = waypoints.shift();
     if (point) player.walkTo(point.x, point.z, () => {

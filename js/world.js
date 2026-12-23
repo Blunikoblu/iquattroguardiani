@@ -13,7 +13,7 @@ import {palaceInterior,marbleFloor} from './palazzo.js?v=202612161845';
 import { artGeometry, assignArt, replaceArt } from './marechiaro.js?v=202612161845';
 import { AVATARS } from './config.js?v=202612151133';
 import { h, wrapText } from './util.js?v=202612151133';
-import { Avatar } from './avatars.js?v=20261218c';
+import { Avatar } from './avatars.js?v=20261218z';
 import { drawRune } from './secrets.js?v=202612151133';
 
 const GOLD = 0xf5c56b;
@@ -3731,24 +3731,30 @@ export function buildWorld(scene, data, hooks) {
   areas.push({id:'ponte-del-palazzo',x0:448.85,x1:PX-.25,z0:GZ-2.27,z1:GZ+2.27},
     {id:'interno-palazzo',x0:PX-1.11,x1:rearX-.27,z0:GZ-hallHalf+.29,z1:GZ+hallHalf-.29});
   // Il tavolato emerge di 4 cm e termina sotto la prima alzata.
-  const bridgeStart=448.85,bridgeEnd=frontX-1.42;
+  const bridgeStart=448.85,bridgeEnd=frontX-1.42-.215;
   const courtBridge=box(bridgeEnd-bridgeStart,.48,4.54,courtStone,(bridgeEnd+bridgeStart)/2,-.20,GZ,palace);
   courtBridge.name='Ponte lastricato verso il palazzo';courtBridge.userData.ground=true;
   for(const z of [GZ-2.28,GZ+2.28]){
-    box(PX-449.45,.14,.12,goldTrim,(PX+448.25)/2,.055,z,palace);
+    box(bridgeEnd-bridgeStart,.14,.12,goldTrim,(bridgeEnd+bridgeStart)/2,.055,z,palace);
     for(let i=0;i<5;i++){
       const x=450.4+i*2.35;
       box(.29,.50,.29,saltWhite,x,.24,z,palace);
       mesh(new THREE.OctahedronGeometry(.15,0),glow(0xffdcad,{k:1.55}),x,.61,z,palace);
     }
   }
-  const courtRail=lightRail(PX-449.45,5);
-  for(const side of [-1,1])mesh(courtRail,railMat,(PX+448.25)/2,0,GZ+side*2.28,palace).rotation.y=Math.PI/2;
+  const courtRail=lightRail(bridgeEnd-bridgeStart,5);
+  for(const side of [-1,1])mesh(courtRail,railMat,(bridgeEnd+bridgeStart)/2,0,GZ+side*2.28,palace).rotation.y=Math.PI/2;
   const base=box(rearX-hallStart+.3,1.3,hallHalf*2,courtStone,(rearX+hallStart)/2,-.65,GZ,palace);
   base.name='Terrazza che sostiene il palazzo';base.userData.ground=true;
   for (const [wide,height,z] of [[22.95,.27,12.76],[22.75,.28,9.82],[22.98,.32,.27]]) {
-    box(.57,height,wide,saltWhite,frontX-.07,z,GZ,palace);
-    box(.32,.058,wide-.18,goldTrim,frontX-.29,z-height*.24,GZ,palace);
+    // Lo zoccolo termina ai lati del pianerottolo.
+    const gap=z<1?5.2:0;
+    for(const side of gap?[-1,1]:[0]){
+      const span=gap?(wide-gap)/2:wide;
+      const center=GZ+side*(gap+span)/2;
+      box(.57,height,span,saltWhite,frontX-.07,z,center,palace);
+      box(.32,.058,span-.18,goldTrim,frontX-.29,z-height*.24,center,palace);
+    }
   }
   for(const dz of [-9.94,-6.8,6.8,9.94]){
     const z=GZ+dz;
@@ -4031,10 +4037,10 @@ export function buildWorld(scene, data, hooks) {
     steps.push({left,right,top,half:width/2});
   }
   for(let i=0;i<5;i++){
-    const left=bridgeEnd-.215+i*.24;
+    const left=bridgeEnd+i*.24;
     tread(left,left+.24,.105+i*.065,7.85-i*.74,courtStone);
   }
-  tread(bridgeEnd-.215+5*.24,frontX+.215,.43,5.2,courtStone);
+  tread(bridgeEnd+5*.24,frontX+.215,.43,5.2,courtStone);
   for(let i=0;i<4;i++){
     const left=frontX+.215+i*.3;
     tread(left,left+.30,.35-.08*i,5.18,courtStone);

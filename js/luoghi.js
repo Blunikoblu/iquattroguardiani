@@ -1,5 +1,5 @@
 import { faro } from './orizzonte.js?v=20261218c';
-import { paesaggio } from './cammini.js?v=20261218c';
+import { paesaggio } from './cammini.js?v=20261218r';
 // I quattro cammini del belvedere: Selva di Maestrale, Monte Zavorra, Risacca, Solaria.
 // Sono luoghi da esplorare SENZA la trama del libro (scelta di Nicola): paesaggi, creature, un enigma
 // per il dono di un Guardiano, un oggetto speciale, una runa. Presenze ambientali senza dialoghi o eventi narrativi.
@@ -287,17 +287,43 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     // correnti che salgono verso il cielo, e altre che scendono sottoterra
     const colonne = [[-9, -1.4], [-2, -3.0], [5, -1.2], [11, -2.6]].map(([dx, dz], i) => { const c = mesh(new THREE.CylinderGeometry(0.22, 0.4, 30, 10, 1, true), new THREE.MeshBasicMaterial({ map: (() => { const t = rv.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 6); flows.push({ tex: t, speed: 0, up: 0.6 + i * 0.1 }); return t; })(), color: new THREE.Color(i % 2 ? 0xc5efff : 0x97e7ed).multiplyScalar(1.38), transparent: true, opacity: 0.64, side: THREE.DoubleSide, depthWrite: false }), CX + dx, 15, dz, g); c.userData.noShadow = true; return c; });
     const gorghi = [[-4, -1.6], [8, -2.4]].map(([dx, dz]) => { const m = mesh(new THREE.RingGeometry(0.2, 1.1, 24, 1, 0, Math.PI * 1.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x337f9f).multiplyScalar(1.1), transparent: true, opacity: 0.62, side: THREE.DoubleSide }), CX + dx, 0.09, dz, g); m.rotation.x = -Math.PI / 2; return m; });
-    const riverSolids = []; for (let x = CX - 15; x <= CX + 15; x += 1.2) riverSolids.push(solid({ x, z: -2, w: 1.3, d: 3.6 }));
+    const ford=CX+3;
+    const riverSolids=[-1,1].map(side=>{
+      const edge=CX+16*side, inner=ford+1.35*side;
+      solid({x:(edge+inner)/2,z:-2,w:Math.abs(edge-inner),d:4.5});
+      return solid({x:ford+side*1.15,z:-2,w:.4,d:4.5});
+    });
+    world.riverWaypoints=(from,to)=>{
+      if([from,to].some(p=>Math.abs(p.x-CX)>16)|| (from.z+2)*(to.z+2)>=0)return [];
+      const route=[];
+      for(const p of [from,to])if(Math.abs(p.z+2)>2.55)
+        route.push({x:ford,z:-2+Math.sign(p.z+2)*3.3});
+      return route;
+    };
     // cascate che cadono dal bordo dell'isola, una verso il basso e una verso l'alto
     const falls = [[-1, -12, 1], [1, 12, -1]].map(([s, y, dir]) => { const f = flow(new THREE.PlaneGeometry(4, 24), CX + s * 15.6, y, -2, 0, Math.PI / 2, 0, 1.3, 0.7); flows[flows.length - 1].up = 0.5 * dir; flows[flows.length - 1].tex.repeat.set(1, 5); return f; });
-    // le pietre del guado, sommerse finché la corrente non cambia
-    const stones = []; for (let k = 0; k < 4; k++) { const s = mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.4, 10), lam(0x8a9aa0), CX + 3, -0.5, 0.6 - k * 1.3, g); stones.push(s); }
+    // Le stesse ellissi definiscono la quota dei piedi e il bordo dei massi.
+    const stones=[],basalt=lam(0x9caeb1);
+    for(let i=0;i<7;i++){
+      const top=[.09,.16,.21,.17,.23,.15,.1][i];
+      const stone=mesh(new THREE.CylinderGeometry(1,1.18,.34,16),basalt,
+        ford+.07*Math.sin(i*4),top-.17,.7-i*.9,g);
+      stone.scale.set(1.09,1,.69);
+      stones.push(stone);
+    }
+    world.riverGround=(x,z)=>{
+      if(Math.abs(x-ford)>1.6||Math.abs(z+2)>3.45)return null;
+      let height=0;
+      for(const s of stones)if(((x-s.position.x)/s.scale.x)**2+((z-s.position.z)/s.scale.z)**2<=1)
+        height=Math.max(height,s.position.y+.17);
+      return height;
+    };
     let guado = false;
-    const calma = (local) => { if (guado) return false; guado = true; riverSolids.forEach(s => { if (Math.abs(s.x - (CX + 3)) < 1.3) s.off = true; }); if (local || near(CX, 0, 12)) hooks.toast('🌊 Le correnti si girano tutte da una parte, e dall\'acqua emergono le pietre del guado.'); premioR.show(); return true; };
+    const calma = (local) => { if (guado) return false; guado = true; riverSolids.forEach(s => { s.off = true; }); if (local || near(CX, 0, 12)) hooks.toast('🌊 Le correnti si girano tutte da una parte.'); premioR.show(); return true; };
     mesh(new THREE.DodecahedronGeometry(0.7, 0), lam(0x5a7a8a), CX + 4.8, 0.4, 2.4, g); solid({ x: CX + 4.8, z: 2.4, r: 0.6 });
     powers.spot({ id: 'risacca-corrente', x: CX + 3.6, z: 2.6, r: 3.4, who: ['marco'], shared: true, act: (gg, l) => calma(l), hint: () => serve('marco', 'Marco') });
     add({ id: 'risacca-riva', name: 'La riva della Risacca', pos: [CX + 4.2, 1, 3.4], radius: 2.4, markerY: 2.2, desc: 'Le correnti vanno in tutte le direzioni.',
-      open: () => [h('h2', {}, 'La Risacca'), h('p', {}, guado ? 'Le pietre del guado sono fuori dall\'acqua: si può attraversare.' : 'L\'acqua è trasparente e fredda, e corre da tutte le parti: di lato, all\'indietro, verso il cielo. Sotto la superficie si intravedono delle pietre.'), guado ? null : h('p', { class: 'muted' }, 'Il dono del Flusso saprebbe mettere d\'accordo le correnti. (Marco: tasto F o pulsante della pietra)')] });
+      open: () => [h('h2', {}, 'La Risacca'), h('p', {}, guado ? 'Le pietre del guado sono fuori dall\'acqua: si può attraversare.' : 'L\'acqua è trasparente e fredda, e corre da tutte le parti: di lato, all\'indietro, verso il cielo. Le pietre del guado sono fuori dall\'acqua: si può attraversare.'), guado ? null : h('p', { class: 'muted' }, 'Il dono del Flusso saprebbe mettere d\'accordo le correnti. (Marco: tasto F o pulsante della pietra)')] });
     const premioR = premio('risacca', 'goccia', CX + 6, 0.8, -9, g, 0x9fe0ff);
     animated.push((t, dt) => { if (!g.visible) return;
       const surge=tide.strength(),direction=1-3.1*surge;
@@ -311,7 +337,7 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
       flows.forEach(f => { if (f.up != null) f.tex.offset.y = (f.tex.offset.y - dt * f.up * direction * (guado ? 0.4 : 1)) % 1; else f.tex.offset.x = (f.tex.offset.x + dt * f.speed * direction * (guado ? 0.3 : 1)) % 1; });
       gorghi.forEach((m, i) => { m.rotation.z += dt * direction * (i ? 1.6 : -1.9); });
       colonne.forEach((c, i) => { c.scale.x = c.scale.z = 1 + Math.sin(t * 2 + i) * 0.1 + surge*.85; });
-      stones.forEach((s, k) => { s.position.y += ((guado ? 0.12 : -0.5) - s.position.y) * Math.min(1, dt * (1 + k * 0.3)); }); });
+      stones.forEach((s, k) => { s.scale.x += ((guado ? 1.5 : 1.09) - s.scale.x) * Math.min(1, dt * (1 + k * 0.3)); }); });
   }
 
   // ---------------------------------------------------------------- Solaria
@@ -402,7 +428,66 @@ export function createLuoghi({ world, scene, ui, audio, diario, powers, me, hook
     });
   }
 
-  for(const [id,g] of Object.entries(groups)) paesaggio(id,g,LUOGHI_X[id],world);
+  for(const [id,g] of Object.entries(groups)) paesaggio(id,g,LUOGHI_X[id],world,meetZeffira);
+
+  // Un incontro facoltativo, disponibile anche prima di raccogliere le pietre.
+  function meetZeffira(av){
+    const place=av.g.position, forest=groups.selva;
+    const colors={marco:0x68cfff,luca:0xbaed8c,giulia:0xffbc62,sophia:0xfff6b2};
+    const gust=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
+      new THREE.MeshBasicMaterial({transparent:true,depthWrite:false}),36);
+    gust.visible=false;gust.frustumCulled=false;forest.add(gust);
+    const leaf=new THREE.Object3D();
+    let elapsed=5,who;
+    add({id:'selva-zeffira',name:'Zeffira',pos:[place.x,1.1,place.z],radius:2.8,markerY:1.75,
+      use(){
+        const p=me();
+        if(!forest.visible || elapsed<1.6 || Math.hypot(p.x-place.x,p.z-place.z)>2.86)return;
+        who=p.av;elapsed=0;
+        av.play('wave');hooks.greet?.();
+        audio.power(who);
+        gust.material.color.setHex(colors[who]);
+        gust.visible=true;
+      }
+    });
+    animated.push((t,dt,ctx)=>{
+      const p=ctx?.me;
+      if(!forest.visible || !p){
+        elapsed=5;gust.visible=false;av.windStrength=0;return;
+      }
+      const dx=p.x-place.x,dz=p.z-place.z,distance=Math.hypot(dx,dz);
+      const yaw=distance<5?Math.atan2(-dx,-dz):-2.58;
+      const turn=yaw-av.g.rotation.y;
+      av.g.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*5));
+      av.lookOverride=distance<5?0:null;
+      if(!gust.visible)return;
+      elapsed+=dt;
+      if(elapsed>=4.5 || distance>5.5){gust.visible=false;av.windStrength=0;return;}
+      const k=Math.min(1,elapsed*3,4.5-elapsed);
+      gust.material.opacity=.93*k;av.windStrength=k;
+      for(let i=0;i<gust.count;i++){
+        const u=(i/gust.count+elapsed*.39)%1, a=6.283*u, swirl=elapsed*3+i*2.4;
+        let x=dx*u,z=dz*u,y=.9;
+        if(who==='marco'){
+          // Due correnti che si rincorrono fra le mani e il sentiero.
+          x+=.24*Math.cos(swirl);z+=.24*Math.sin(swirl);
+          y+=.5*Math.sin(a*2+elapsed*2);
+        }else if(who==='luca'){
+          x+=.75*Math.cos(swirl);z+=.75*Math.sin(swirl);y=.2+u*1.9;
+        }else if(who==='giulia'){
+          const r=.82+.17*Math.cos(a*4+elapsed);
+          x=dx*.5+r*Math.cos(a);z=dz*.5+r*Math.sin(a);y=.12+.21*Math.sin(a*3+elapsed)**2;
+        }else{
+          x=dx*.5+.67*Math.cos(a);z=dz*.5+.67*Math.sin(a);y=1.84+.22*Math.sin(3*a+elapsed);
+        }
+        leaf.position.set(place.x+x,y,place.z+z);
+        leaf.rotation.set(a,swirl,swirl*.44);
+        leaf.scale.set(.025,.079,.014).multiplyScalar(k);
+        leaf.updateMatrix();gust.setMatrixAt(i,leaf.matrix);
+      }
+      gust.instanceMatrix.needsUpdate=true;
+    });
+  }
 
   // i cancelli del belvedere: quando un cammino è aperto, il velo si dirada
   world.CAMMINI?.forEach(c => { if (world.apertura(c.id).aperto && c.veil) c.veil.material.opacity = 0.08; });

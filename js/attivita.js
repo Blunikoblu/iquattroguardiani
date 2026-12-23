@@ -5,7 +5,7 @@
 // dall'orologio, uguale per tutti senza server. Tutto funziona anche da soli.
 import * as THREE from 'three';
 import { h } from './util.js?v=202612151133';
-import { tideState, zoneOf } from './world.js?v=20261218c';
+import { tideState, zoneOf } from './world.js?v=20261218r';
 import { RUNE_CACCIA } from './rune.js?v=202612151133';
 import { drawRune } from './secrets.js?v=202612151133';
 import { testo } from './testi.js?v=202612151133';
@@ -542,6 +542,8 @@ export function createAttivita({ world, scene, ui, audio, diario, powers, net, m
   function platH(p, t) { return p.h + (p.bob ? Math.sin(t * 1.1 + p.z) * 0.22 : 0); }
   let tNow = 0;
   function groundAt(x, z) {
+    const fordFloor=world.riverGround?.(x,z);
+    if(fordFloor!=null)return fordFloor;
     const palaceFloor=world.palaceGround(x,z);
     if(palaceFloor!=null)return palaceFloor;
     if (x < 100) return world.villageGround(x, z) ?? 0;

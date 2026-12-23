@@ -1,3 +1,4 @@
+import {hairPoints,silver} from './chioma.js?v=20261218z';
 // Personaggi low-poly: i quattro Guardiani su uno "scheletro" comune (corpo, testa, braccia e gambe con perno),
 // così le animazioni (camminata, saluto, festa, risata, incontro, attesa) valgono per tutti.
 // Guardano verso -Z, come la camera con yaw = 0.
@@ -155,10 +156,17 @@ function hair(r, o, s) {
   if (o.style === 'messy') blob(H, m, [[-0.09, 0.15, -0.14, 0.07], [0.0, 0.17, -0.15, 0.075], [0.1, 0.14, -0.13, 0.065], [-0.15, 0.06, -0.1, 0.06], [0.16, 0.05, -0.09, 0.055], [-0.05, 0.22, 0.02, 0.08], [0.07, 0.21, 0.06, 0.08], [0, 0.12, 0.17, 0.09], [-0.12, 0.17, 0.08, 0.07], [0.13, 0.17, 0.05, 0.07]].map(a => [a[0] * s, a[1] * s, a[2] * s, a[3] * s]));
   if (o.style === 'curls') { const L = []; for (let i = 0; i < 22; i++) { const th = i / 22 * Math.PI * 2, ph = 0.25 + (i % 3) * 0.35; L.push([Math.cos(th) * Math.sin(ph) * 0.2 * s, (0.08 + Math.cos(ph) * 0.15) * s, Math.sin(th) * Math.sin(ph) * 0.2 * s + 0.01, 0.055 * s]); } L.push([0, 0.2 * s, 0, 0.09 * s], [-0.08 * s, 0.14 * s, -0.15 * s, 0.06 * s], [0.07 * s, 0.15 * s, -0.15 * s, 0.06 * s]); blob(H, m, L); }
   if (o.style === 'tail') {
+    const start=H.children.length;
     blob(H, m, [[-0.08, 0.12, -0.15, 0.06, 1.3, 0.6, 0.8], [0.08, 0.12, -0.15, 0.06, 1.3, 0.6, 0.8], [-0.17, 0.0, -0.06, 0.05, 0.7, 1.4, 1], [0.17, 0.0, -0.06, 0.05, 0.7, 1.4, 1]].map(a => [a[0] * s, a[1] * s, a[2] * s, a[3] * s, a[4], a[5], a[6]]));
     const t = new THREE.Group(); t.position.set(0, 0.17 * s, 0.17 * s); H.add(t);
     part(sph(0.03 * s, 8, 6), std(0xd0607a), 0, 0, 0, t);
     blob(t, m, [[0, -0.02, 0.06, 0.07], [0, -0.1, 0.12, 0.08], [0, -0.21, 0.15, 0.075], [0, -0.32, 0.15, 0.065], [0, -0.41, 0.13, 0.05]].map(a => [a[0] * s, a[1] * s, a[2] * s, a[3] * s]));
+    if(o.mantle){
+      for(const curl of H.children.slice(start,-1)){
+        curl.scale.multiplyScalar(.48);
+        curl.position.multiplyScalar(.81);
+      }
+    }
     r.tail = t;
   }
   if (o.style === 'long') {
@@ -180,7 +188,7 @@ function kid(c, r, o) {
   const pk = std(o.pack ?? 0x4a3a2e);
   const bag = part(cap(0.12 * s, 0.12 * s), pk, 0, 0.24 * s, 0.17 * s, r.body); bag.scale.set(1.15, 1, 0.55);
   part(box(0.16 * s, 0.07 * s, 0.03), std(o.pack2 ?? 0x5a4636), 0, 0.15 * s, 0.24 * s, r.body);
-  for (const sx of [-1, 1]) { const st = part(box(0.035 * s, 0.32 * s, 0.03 * s), pk, sx * 0.1 * s * bw, 0.25 * s, -0.11 * s, r.body); st.rotation.x = 0.1; }
+  for (const sx of [-1, 1]) { const st = part(box(0.035 * s, 0.32 * s, 0.03 * s), pk, sx * 0.1 * s * bw, 0.25 * s, (o.mantle ? -.077 : -.11) * s, r.body); st.rotation.x = 0.1; }
   // testa
   r.headY = 0.62 * s;
   face(r, o, s); hair(r, o, s);
@@ -454,10 +462,63 @@ function finishMarechiaroAvatar(r, profile) {
 
 const BUILDERS = {
   zeffira(c,r) {
-    kid(c,r,{top:0x47796a,pants:0x284539,hair:0xcfdfdc,brow:0x674538,skin:0x925c40,iris:0xa9eeee,style:'tail',sculpted:true,pack:0x395548});
+    kid(c,r,{top:0x295449,pants:0x243b36,hair:0x98b8ba,brow:0x553229,skin:0x925c40,iris:0xa9eeee,
+      style:'tail',mantle:true,sculpted:true,pack:0x395548,pack2:0x517968,shoe:0x594033,faceWidth:.96});
+    const face=r.head.children[0];
+    if(face.geometry===artGeometry('VoltoAdulto')){
+      face.material=face.material.clone();
+      face.material.color.setHex(0xb68f7e);
+    }
+    r.head.scale.setScalar(.97);
+    // Le palpebre restano sui perni del volto. Le iridi hanno luce propria.
+    const moon=std(0x3c878e,{emissive:0x58cbc5,emissiveIntensity:.39,roughness:.29});
+    for(const eye of r.eyes){
+      const [white,iris,pupil,glint]=eye.children;
+      white.scale.multiplyScalar(1.24);
+      iris.material=moon;iris.scale.set(1.41,1.39,.64);
+      iris.position.x=-Math.sign(eye.position.x)*.004;
+      pupil.position.x=iris.position.x;
+      const rim=part(G('zeffira-iris',()=>new THREE.TorusGeometry(.0265,.0029,5,24)),flat(0x21505a),iris.position.x,-.003,-.021,eye);
+      rim.scale.y=1.02;
+      pupil.scale.set(1.57,1.66,.5);pupil.position.z=-.032;
+      glint.scale.setScalar(1.19);glint.position.set(.007,.009,-.041);
+    }
+    const leaves=G('zeffira-silver',()=>{
+      const geo=new THREE.BufferGeometry(),indices=[],tints=[];
+      for(let i=0;i<silver.length;i++){
+        const c=silver[i]/255;
+        tints.push(c*.67,c*.87,c);
+        if(i%24>=3 && i%3!==0)indices.push(i-4,i,i-1,i-4,i-3,i);
+      }
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(hairPoints.map(v=>v*.0001),3));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+      geo.setIndex(indices);geo.computeVertexNormals();return geo;
+    });
+    const canopy=part(leaves,std(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:.36,metalness:.17,
+      emissive:0x91b4ca,emissiveIntensity:.078}),0,0,0,r.head);
+    r.windHair=canopy;
+    r.tail.scale.set(.74,.72,.44);
+    const edging=std(0xcbdaa4,{roughness:.48});
+    const mantle=G('zeffira-mantle',()=>{
+      const cloth=new THREE.CylinderGeometry(.104,.239,.205,32,5, true);
+      const p=cloth.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const a=Math.atan2(p.getX(i),p.getZ(i)),f=.5-p.getY(i)/.205;
+        p.setXYZ(i,p.getX(i),p.getY(i)+f*f*(.023*Math.cos(9*a)-.025*Math.cos(a)),p.getZ(i)*.83);
+      }
+      cloth.computeVertexNormals();return cloth;
+    });
+    part(mantle,std(0x4e8773,{side:THREE.DoubleSide}),0,.37,0,r.body);
+    part(G('zeffira-trim',()=>new THREE.TorusGeometry(.117,.012,5,24)),edging,0,.445,0,r.body).rotation.x=1.57;
+    part(ico(.033,1),moon,0,.365,-.157,r.body).scale.set(.7,1.37,.74);
+    const belt=part(cyl(.159,.153,.045,20),std(0x906645),0,.094,0,r.body);
+    belt.scale.z=.82;
     for(let i=0;i<13;i++){
-      const a=i*.45,leaf=part(ico(.058,1),std(i%2?0xa7cec2:0xe6eee4),.214*Math.cos(a),.13+.06*Math.sin(a),.193*Math.sin(a),r.head);
-      leaf.scale.set(.6,1.8,.37);leaf.rotation.z=Math.cos(a)*.64;
+      const a=i*2*Math.PI/13;
+      const lock=part(ico(.058,1),std(i%2?0xa7cec2:0xe6eee4),.192*Math.cos(a),.12+.05*Math.sin(a),.151*Math.sin(a),r.head);
+      lock.position.multiplyScalar(.72);lock.scale.set(.5,.8,.34);lock.rotation.z=Math.cos(a)*.64;
+      const leaf=part(ico(.058,1),std(i%2?0x4e8671:0x396957),.145*Math.cos(a),.018,.12*Math.sin(a),r.body);
+      leaf.scale.set(.85,1.34,.31);leaf.rotation.set(.26,Math.PI/2-a,.18,'YXZ');
     }
   },
   custodeRoccia(c,r){adult(r,{cloth:0x3c3942,apron:0x716356,skin:0x969493,hair:0xb6b0a7,iris:0xe5a645,robe:true,beard:true})},
@@ -743,6 +804,7 @@ export class Avatar {
     if (art) finishMarechiaroAvatar(r, art);
     Object.assign(this, { courtPose: r.courtPose, arms: r.arms, legs: r.legs, eyes: r.eyes, tail: r.tail, floats: !!r.floats, hip: r.hip, stone: r.stone });
     this.body.position.y = r.hip; this.head.position.y = r.headY;
+    this.windHair=r.windHair;
     this.artSkeletons = r.artSkeletons;
     this.topY = r.hip + r.headY + 0.45;
     if (!opts.noShadow) { const sh = new THREE.Mesh(shadowGeo, shadowMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.006; this.g.add(sh); this.shadow = sh; }
@@ -887,6 +949,11 @@ export class Avatar {
     if (this.tail) {
       this.tail.rotation.y += (sw * 0.26 + breath * 0.055 - this.tail.rotation.y) * k;
       this.tail.rotation.x += (-this.gait * 0.12 + (airborne ? 0.16 : 0) - this.tail.rotation.x) * k;
+    }
+    if(this.windHair){
+      const breeze=.017+.048*(this.windStrength||0);
+      this.windHair.rotation.z=breeze*Math.sin(3.1*time);
+      this.windHair.rotation.y=breeze*Math.cos(2.4*time);
     }
     expression(this,dt,time,breath,sw,run,seated);
     if (this.stone) this.stone.scale.setScalar(1 + Math.sin(time * 2.4 + this.seed) * 0.14);
